@@ -272,7 +272,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.3</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.4</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -663,7 +663,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.3 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🎯 Brand-scoped admins · 🔍 Detail Brand Performance segment</div>
+  <div class="footer">Prototype v1.4 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🔍 Metric cards platform filter</div>
 </div>
 
 <script>
@@ -1601,9 +1601,14 @@ function renderBrandDetail(){
   const latestDate = dates[dates.length-1];
   const dataYM = latestDate.slice(0,7);
   const tgt = getTargetForMonth(brand, dataYM);
-  // Aggregate MTD totals
+  // Platform filter for metric cards (preserve current selection between renders)
+  const platFilter = (document.getElementById('detailMetricsPlatform')?.value) || 'all';
+  // Aggregate MTD totals — for hero use ALL platforms; for metric cards use filtered
   let totalGmv=0, totalImp=0, totalViews=0, totalOrders=0, totalItems=0, sessionCount=0;
   let tikGmv=0, shpGmv=0, watchWeighted=0, viewsForWatch=0;
+  // Filtered aggregates for metric cards
+  let fGmv=0, fImp=0, fViews=0, fOrders=0, fItems=0, fSessions=0;
+  let fWatchWeighted=0, fViewsForWatch=0;
   for (const d of dates){
     const e = store[d];
     totalGmv += getM(e,'gmv');
@@ -1617,6 +1622,22 @@ function renderBrandDetail(){
     const t = e.TikTok || {}, s = e.Shopee || {};
     watchWeighted += (t.avgDur||0)*(t.views||0) + (s.avgDur||0)*(s.views||0);
     viewsForWatch += (t.views||0) + (s.views||0);
+    // Apply platform filter for metric cards
+    if (platFilter === 'TikTok'){
+      fGmv += t.gmv||0; fImp += t.imp||0; fViews += t.views||0;
+      fOrders += t.orders||0; fItems += t.items||0; fSessions += t.count||0;
+      fWatchWeighted += (t.avgDur||0)*(t.views||0);
+      fViewsForWatch += (t.views||0);
+    } else if (platFilter === 'Shopee'){
+      fGmv += s.gmv||0; fImp += s.imp||0; fViews += s.views||0;
+      fOrders += s.orders||0; fItems += s.items||0; fSessions += s.count||0;
+      fWatchWeighted += (s.avgDur||0)*(s.views||0);
+      fViewsForWatch += (s.views||0);
+    } else {
+      fGmv = totalGmv; fImp = totalImp; fViews = totalViews;
+      fOrders = totalOrders; fItems = totalItems; fSessions = sessionCount;
+      fWatchWeighted = watchWeighted; fViewsForWatch = viewsForWatch;
+    }
   }
   const pct = tgt ? (totalGmv/tgt*100) : 0;
   const brandColor = brand==='Scora'?'#0891b2':brand==='Glamera'?'#9333ea':'#059669';
@@ -1662,18 +1683,29 @@ function renderBrandDetail(){
     </div>
   </div>`;
 
-  // Metric cards (MTD aggregated)
-  const mttr = totalImp ? (totalViews/totalImp*100).toFixed(2)+'%' : '—';
-  const mgpm = totalImp ? fmtIDR(totalGmv/totalImp*1000) : '—';
-  const maov = totalOrders ? fmtIDR(totalGmv/totalOrders) : '—';
-  const mdur = viewsForWatch ? fmtDur(watchWeighted/viewsForWatch) : '—';
-  metrics.innerHTML = `<div class="grid g3 metrics" style="margin-bottom:14px">
-    <div class="card"><div class="label">Impressions (MTD)</div><div class="val">${fmtNum(totalImp)}</div><div class="mom flat">total · ${dates.length} hari</div></div>
-    <div class="card"><div class="label">Views (MTD)</div><div class="val">${fmtNum(totalViews)}</div><div class="mom flat">total · ${dates.length} hari</div></div>
+  // Metric cards (MTD aggregated, respects platform filter)
+  const mttr = fImp ? (fViews/fImp*100).toFixed(2)+'%' : '—';
+  const mgpm = fImp ? fmtIDR(fGmv/fImp*1000) : '—';
+  const maov = fOrders ? fmtIDR(fGmv/fOrders) : '—';
+  const mdur = fViewsForWatch ? fmtDur(fWatchWeighted/fViewsForWatch) : '—';
+  const platLabel = platFilter === 'all' ? 'All Platform (TikTok+Shopee)' : platFilter+' only';
+  const platBadge = platFilter === 'TikTok' ? '<span class="chip tiktok" style="padding:2px 8px;font-size:10px">TIKTOK</span>' : platFilter === 'Shopee' ? '<span class="chip shopee" style="padding:2px 8px;font-size:10px">SHOPEE</span>' : '<span style="padding:2px 8px;font-size:10px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;color:var(--muted);font-weight:700">ALL</span>';
+  const opt = v => `<option value="${v}"${platFilter===v?' selected':''}>${v==='all'?'📊 All Platform (TikTok+Shopee)':v==='TikTok'?'TikTok only':'Shopee only'}</option>`;
+  metrics.innerHTML = `<div class="card" style="margin-bottom:10px;padding:10px 14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div style="font-size:12px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px">📈 Metric Cards MTD — ${platBadge}</div>
+      <select class="brand-select" id="detailMetricsPlatform" onchange="renderBrandDetail()">
+        ${opt('all')}${opt('TikTok')}${opt('Shopee')}
+      </select>
+    </div>
+  </div>
+  <div class="grid g3 metrics" style="margin-bottom:14px">
+    <div class="card"><div class="label">Impressions (MTD)</div><div class="val">${fmtNum(fImp)}</div><div class="mom flat">${platLabel} · ${dates.length} hari</div></div>
+    <div class="card"><div class="label">Views (MTD)</div><div class="val">${fmtNum(fViews)}</div><div class="mom flat">${platLabel} · ${dates.length} hari</div></div>
     <div class="card"><div class="label">Tap-Through Rate</div><div class="val">${mttr}</div><div class="mom flat">weighted MTD</div></div>
     <div class="card"><div class="label">Show GPM</div><div class="val">${mgpm}</div><div class="mom flat">GMV/1000 imp</div></div>
     <div class="card"><div class="label">Avg Watch Time</div><div class="val">${mdur}</div><div class="mom flat">per viewer (detik)</div></div>
-    <div class="card"><div class="label">AOV</div><div class="val">${maov}</div><div class="mom flat">${totalOrders} orders total</div></div>
+    <div class="card"><div class="label">AOV</div><div class="val">${maov}</div><div class="mom flat">${fOrders} orders · GMV ${fmtIDR(fGmv)}</div></div>
   </div>`;
 
   // Platform split
