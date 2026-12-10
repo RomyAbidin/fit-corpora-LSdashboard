@@ -270,7 +270,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.0</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.1</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -290,7 +290,6 @@
     <button class="tab" data-tab="s7"><span class="num">04</span> Analysis</button>
     <button class="tab" data-tab="s3"><span class="num">05</span> Host Performance</button>
     <button class="tab" data-tab="s5"><span class="num">06</span> Kalender Collab</button>
-    <button class="tab" data-tab="s6"><span class="num">07</span> Jadwal Host</button>
   </div>
 
   <!-- TARGET SETTINGS -->
@@ -604,48 +603,6 @@
     <input type="file" id="s5File" accept=".xlsx,.xls,.csv" style="display:none">
   </div>
 
-  <!-- ============== SEGMENT 6: Jadwal Host (now position 07) ============== -->
-  <div class="seg" id="s6">
-    <div class="seg-title"><span class="badge">07</span><h2 style="margin:0">Jadwal Host Live Streaming</h2></div>
-    <div class="sub" style="margin-bottom:14px">Host cek jadwal live mereka — pilih nama untuk lihat slot minggu ini & minggu depan</div>
-
-    <div class="toolbar" style="gap:10px;align-items:center">
-      <input type="text" class="sched-search" id="schedSearch" placeholder="🔍 Cari host (ketik nama)..." list="hostListDL" autocomplete="off" style="flex:1">
-      <datalist id="hostListDL"></datalist>
-      <select class="brand-select" id="schedBrand">
-        <option value="all">📊 All Brands</option>
-        <option value="Scora">Scora</option>
-        <option value="Glamera">Glamera</option>
-        <option value="Senne">Senne</option>
-      </select>
-    </div>
-    <div class="toolbar" style="gap:10px;align-items:center;margin-top:8px;margin-bottom:14px">
-      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px;flex:0">Periode:</div>
-      <input type="date" class="sched-date" id="schedStart">
-      <div class="preset-group">
-        <button class="preset-btn" data-preset="1">1 Hari</button>
-        <button class="preset-btn active" data-preset="7">1 Minggu</button>
-        <button class="preset-btn" data-preset="14">2 Minggu</button>
-        <button class="preset-btn" data-preset="30">1 Bulan</button>
-        <button class="preset-btn" data-preset="custom">Custom</button>
-      </div>
-      <input type="date" class="sched-date" id="schedEnd" style="display:none" title="Sampai tanggal">
-      <span style="color:var(--muted);font-size:11px" id="schedRangeLabel"></span>
-    </div>
-
-    <div id="schedContent"></div>
-
-    <div class="insight"><b>Tips:</b> Jadwal ini auto-sync dari Kalender Live Collab (Segment 05) + schedule tetap per slot. Host bisa WhatsApp Live Leader kalau ada bentrok jadwal.</div>
-
-    <div class="upload" onclick="document.getElementById('schedFile').click()" style="margin-top:14px;margin-bottom:0">
-      <div class="ico">📤</div>
-      <div><b>Upload Schedule Host Mingguan</b></div>
-      <div class="upload-mini">Upload <code>Schedule_[Brand].xlsx</code> — bisa multi-file · Format: header "SCHEDULE HOST & CO-HOST [HARI], [TANGGAL]" + section SHOPEE/TIKTOK · <b>Window: 30 hari lalu s/d 90 hari ke depan</b> (data lebih lama auto-filter)</div>
-      <div class="status" id="schedStatus"></div>
-    </div>
-    <input type="file" id="schedFile" accept=".xlsx,.xls,.csv" multiple style="display:none">
-  </div>
-
   <!-- ============== SEGMENT 7: Analysis (position 04, new) ============== -->
   <div class="seg" id="s7">
     <div class="seg-title"><span class="badge">04</span><h2 style="margin:0">Analysis & Recommendations</h2></div>
@@ -656,7 +613,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.0 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📊 Metrics fixed · 📅 Schedule windowed · 🌟 Calendar brand filter + edit</div>
+  <div class="footer">Prototype v1.1 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 6 segments (Jadwal Host dihapus)</div>
 </div>
 
 <script>
@@ -812,7 +769,6 @@ async function loadAllFromSupabase(){
       dbLoadTargets(),
       dbLoadPerformance(),
       dbLoadTrafficSources(),
-      dbLoadSchedule(),
       dbLoadEvents()
     ]);
     console.log('✅ Supabase data loaded');
@@ -823,7 +779,6 @@ async function loadAllFromSupabase(){
     }
     if (typeof renderS1 === 'function') renderS1();
     if (typeof renderS2 === 'function') renderS2();
-    if (typeof renderSchedule === 'function'){ populateHostOptions(); renderSchedule(); }
     if (typeof renderCal === 'function') renderCal();
   } catch(e){ console.error('loadAll error:', e); }
 }
@@ -2314,39 +2269,9 @@ function populateHostOptions(){
 }
 populateHostOptions();
 
-// Default: today as start, 1-week preset
-let schedPreset = 7;
-const todayStr = new Date().toISOString().slice(0,10);
-document.getElementById('schedStart').value = todayStr;
+// Schedule date helpers removed with Jadwal Host segment
 
-function syncEndFromPreset(){
-  const startEl = document.getElementById('schedStart');
-  const endEl = document.getElementById('schedEnd');
-  if (schedPreset === 'custom'){
-    endEl.style.display = 'inline-block';
-    if (!endEl.value) endEl.value = startEl.value;
-    return;
-  }
-  endEl.style.display = 'none';
-  const start = new Date(startEl.value); start.setDate(start.getDate() + schedPreset - 1);
-  endEl.value = start.toISOString().slice(0,10);
-}
-syncEndFromPreset();
-
-document.querySelectorAll('.preset-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const p = btn.dataset.preset;
-    schedPreset = p === 'custom' ? 'custom' : parseInt(p);
-    syncEndFromPreset();
-    renderSchedule();
-  });
-});
-document.getElementById('schedStart').addEventListener('change', () => { syncEndFromPreset(); renderSchedule(); });
-document.getElementById('schedEnd').addEventListener('change', renderSchedule);
-document.getElementById('schedSearch').addEventListener('input', renderSchedule);
-document.getElementById('schedBrand').addEventListener('change', renderSchedule);
+// Preset btn listeners removed with Jadwal Host segment
 
 function renderSchedule(){
   const searchRaw = document.getElementById('schedSearch').value.trim().toLowerCase();
@@ -2414,8 +2339,7 @@ function renderSchedule(){
   const summary = `<div class="card" style="margin-bottom:14px;padding:12px"><div style="display:flex;justify-content:space-between;font-size:12px;flex-wrap:wrap;gap:8px"><span><b>${whoLabel}</b> · <b>${brandLabel}</b> · ${totalSlots} slot</span><span style="color:var(--muted)">Total: <b style="color:var(--text)">${totalHours.toFixed(1)} jam</b> live dalam ${diffDays} hari · ${scheduleStore.length} total slot di store</span></div></div>`;
   document.getElementById('schedContent').innerHTML = summary + html;
 }
-document.getElementById('schedFile').addEventListener('change', e => { if (e.target.files.length) handleScheduleFiles(e.target.files); });
-renderSchedule();
+// Jadwal Host segment removed (v1.1) — schedule module disabled
 
 // ========= SEGMENT 4: Top Products =========
 const topData = {
