@@ -1,0 +1,2611 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Live Streaming Dashboard — PT Fit Corpora</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    /* Light mode (default) — professional casual */
+    --bg:#f6f7f9; --panel:#ffffff; --panel2:#f1f3f6; --line:#e4e7eb;
+    --text:#1f2937; --muted:#6b7280; --accent:#0891b2; --warn:#d97706; --bad:#dc2626; --good:#059669;
+    --white:#f8fafc; --red:#dc2626; --orange:#ea580c; --green:#059669;
+    --accent-bg:rgba(8,145,178,.08); --shadow:0 1px 3px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.03);
+  }
+  [data-theme="dark"]{
+    --bg:#0f1419; --panel:#1a1f28; --panel2:#232a35; --line:#2d3644;
+    --text:#e5e7eb; --muted:#9ca3af; --accent:#22d3ee; --warn:#fbbf24; --bad:#f87171; --good:#4ade80;
+    --white:#f1f5f9; --red:#ef4444; --orange:#f97316; --green:#22c55e;
+    --accent-bg:rgba(34,211,238,.1); --shadow:0 1px 3px rgba(0,0,0,.2), 0 1px 2px rgba(0,0,0,.15);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.5;transition:background-color .2s, color .2s}
+  .wrap{max-width:1400px;margin:0 auto;padding:20px}
+  h1{font-size:20px;margin:0 0 4px;font-weight:600}
+  h2{font-size:14px;margin:0 0 12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+  .sub{color:var(--muted);font-size:12px}
+  .seg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px;display:none;box-shadow:var(--shadow)}
+  .seg.active{display:block}
+  .seg-title{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .seg-title .badge{background:var(--accent);color:#ffffff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px}
+  .grid{display:grid;gap:12px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .g6{grid-template-columns:repeat(6,1fr)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;transition:background-color .2s,border-color .2s}
+  .card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+  .card .val{font-size:20px;font-weight:700;letter-spacing:-.02em}
+  .card .val.sm{font-size:16px}
+  .card .mom{font-size:11px;margin-top:4px}
+  .up{color:var(--good)} .down{color:var(--bad)} .flat{color:var(--muted)}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
+  .bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#3b82f6)}
+  .bar.warn>span{background:linear-gradient(90deg,#f59e0b,#ea580c)}
+  .realtime{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+  .realtime .clock{font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block;animation:pulse 1.5s ease-in-out infinite;box-shadow:0 0 0 3px rgba(5,150,105,.15)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.05em;padding:10px 8px;border-bottom:1px solid var(--line)}
+  td{padding:10px 8px;border-bottom:1px solid var(--line)}
+  tr:last-child td{border-bottom:none}
+  .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase}
+  .pill.white{background:#f1f5f9;color:#0b0f17}
+  .pill.red{background:#ef4444;color:#fff}
+  .pill.orange{background:#f97316;color:#fff}
+  .pill.green{background:#22c55e;color:#fff}
+  .upload{border:2px dashed var(--line);border-radius:10px;padding:24px;text-align:center;background:var(--panel2);cursor:pointer;transition:all .2s;margin-bottom:14px}
+  .upload:hover{border-color:var(--accent);background:var(--accent-bg)}
+  .upload.drag{border-color:var(--accent);background:var(--accent-bg)}
+  .upload .ico{font-size:28px;margin-bottom:6px}
+  .upload-mini{font-size:12px;color:var(--muted);margin-top:4px}
+  .insight{background:var(--accent-bg);border-left:3px solid var(--accent);padding:10px 14px;border-radius:0 6px 6px 0;margin-top:10px;font-size:12px;line-height:1.6}
+  .insight.warn{border-left-color:var(--warn);background:rgba(217,119,6,.08)}
+  .insight b{color:var(--text)}
+  .brand-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .brand-row .name{width:80px;font-weight:600;font-size:13px}
+  .brand-row .nums{flex:1;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .brand-row .nums b{color:var(--text)}
+  .brand-row .pct{width:60px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:16px;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .source-bar{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+  .source-bar .lbl{width:160px;color:var(--text);font-weight:600}
+  .source-bar .sub-lbl{color:var(--muted);font-weight:400;font-size:11px;margin-left:4px}
+  .source-bar .tr{flex:1;height:18px;background:var(--line);border-radius:3px;position:relative;overflow:hidden}
+  .source-bar .tr .now{position:absolute;left:0;top:0;height:100%;background:var(--accent);opacity:.85}
+  .source-bar .tr .prev{position:absolute;left:0;top:0;height:100%;background:var(--muted);opacity:.45}
+  .source-bar .pct{width:110px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:11px}
+  .footer{text-align:center;color:var(--muted);font-size:11px;margin-top:20px;padding:12px}
+  .status{font-size:11px;margin-top:8px;text-align:left}
+  .status .ok{color:var(--good)}
+  .status .err{color:var(--bad)}
+  .status .line{display:block;padding:3px 0;border-bottom:1px solid var(--line)}
+  .status .line:last-child{border-bottom:none}
+  .tag{background:var(--line);color:var(--muted);padding:2px 6px;border-radius:3px;font-size:10px;margin-left:4px}
+  .tabs{display:flex;gap:8px;margin-bottom:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;flex-wrap:wrap}
+  .tab{flex:1;min-width:160px;background:transparent;border:none;color:var(--muted);padding:12px 14px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;transition:all .15s;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px}
+  .tab:hover{color:var(--text);background:var(--panel2)}
+  .tab.active{background:var(--accent);color:#ffffff}
+  .tab .num{background:rgba(0,0,0,.15);padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700}
+  .tab.active .num{background:rgba(0,0,0,.25)}
+  .tab:not(.active) .num{background:var(--line);color:var(--muted)}
+  .theme-toggle{background:var(--panel);border:1px solid var(--line);color:var(--text);width:40px;height:40px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;transition:all .2s;box-shadow:var(--shadow)}
+  .theme-toggle:hover{border-color:var(--accent);color:var(--accent)}
+  .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .toolbar .label{margin:0;flex:1}
+  select.brand-select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px;font-family:inherit;cursor:pointer;font-weight:600}
+  select.brand-select:hover{border-color:var(--accent)}
+  .mini-upload{background:var(--panel2);color:var(--text);border:1px dashed var(--line);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+  .mini-upload:hover{border-color:var(--accent);color:var(--accent)}
+  .target-panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .target-panel .t-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px}
+  .target-panel .t-title{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:8px}
+  .target-panel .t-total{font-size:12px;color:var(--accent);font-weight:700}
+  .target-panel .t-grid{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;align-items:end}
+  .target-panel .t-field{display:flex;flex-direction:column;gap:4px}
+  .target-panel .t-field label{font-size:11px;color:var(--muted);font-weight:600}
+  .target-panel .t-field input{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:8px 10px;font-size:13px;font-family:inherit;font-variant-numeric:tabular-nums}
+  .target-panel .t-field input:focus{outline:none;border-color:var(--accent)}
+  .target-panel .t-field .hint{font-size:10px;color:var(--muted)}
+  .target-panel{box-shadow:var(--shadow)}
+  .target-panel .t-confirm{background:var(--accent);color:#ffffff;border:none;padding:9px 18px;border-radius:6px;cursor:pointer;font-weight:700;font-family:inherit;font-size:12px;height:fit-content;white-space:nowrap}
+  .target-panel .t-confirm:hover{opacity:.85}
+  .target-panel .t-saved{color:var(--good);font-size:11px;font-weight:600;margin-left:8px}
+  .pacing-table{width:100%;border-collapse:collapse;font-size:12px}
+  .pacing-table th{text-align:left;color:var(--muted);font-weight:600;text-transform:uppercase;font-size:10px;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .pacing-table th.num{text-align:right}
+  .pacing-table td{padding:10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .pacing-table td.num{text-align:right}
+  .pacing-table tr:last-child td{border-bottom:none}
+  .pacing-table tr.total{background:var(--accent-bg);font-weight:700}
+  .pacing-table tr.total td{border-top:2px solid var(--accent)}
+  .pacing-table .brand-name{font-weight:700;color:var(--text)}
+  .status-pill{display:inline-block;padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .status-pill.on{background:rgba(5,150,105,.12);color:var(--good)}
+  .status-pill.risk{background:rgba(217,119,6,.12);color:var(--warn)}
+  .status-pill.behind{background:rgba(220,38,38,.12);color:var(--bad)}
+  .status-pill.ahead{background:rgba(8,145,178,.12);color:var(--accent)}
+  .preset-group{display:inline-flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px}
+  .preset-btn{background:transparent;border:none;color:var(--muted);padding:5px 10px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;transition:all .15s}
+  .preset-btn:hover{background:var(--panel);color:var(--text)}
+  .preset-btn.active{background:var(--accent);color:#ffffff}
+  input[type="date"].sched-date,input[type="text"].sched-search{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px;font-family:inherit}
+  input[type="date"].sched-date:focus,input[type="text"].sched-search:focus{outline:none;border-color:var(--accent)}
+  input[type="text"].sched-search{min-width:200px}
+  [data-theme="dark"] input[type="date"].sched-date{color-scheme:dark}
+  .collapse-btn{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;transition:all .15s;box-shadow:var(--shadow)}
+  .collapse-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .target-panel.hidden{display:none}
+  .tabs.hidden{display:none}
+  /* Trend chart */
+  .trend-box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+  .trend-svg{width:100%;height:260px;display:block}
+  .trend-svg .grid-line{stroke:var(--line);stroke-dasharray:2 3;opacity:.5}
+  .trend-svg .axis-text{fill:var(--muted);font-size:10px;font-family:inherit}
+  .trend-svg .series-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  .trend-svg .series-dot{stroke:#fff;stroke-width:1.5}
+  [data-theme="dark"] .trend-svg .series-dot{stroke:var(--panel2)}
+  .trend-legend{display:flex;gap:14px;justify-content:center;margin-top:10px;font-size:11px;flex-wrap:wrap}
+  .trend-legend .item{display:flex;align-items:center;gap:6px;color:var(--text);cursor:pointer;user-select:none;padding:4px 10px;border-radius:6px;transition:all .15s}
+  .trend-legend .item:hover{background:var(--panel)}
+  .trend-legend .item.off{opacity:.3;text-decoration:line-through}
+  .trend-legend .swatch{width:14px;height:3px;border-radius:2px}
+  /* Weekly table */
+  .weekly-table{width:100%;border-collapse:collapse;font-size:12px}
+  .weekly-table th{text-align:center;color:var(--muted);font-weight:700;text-transform:uppercase;font-size:10px;letter-spacing:.05em;padding:10px 12px;border-bottom:2px solid var(--line);background:var(--panel2)}
+  .weekly-table th:first-child{text-align:left;background:transparent}
+  .weekly-table th.month-head{background:var(--accent-bg);color:var(--accent);font-size:12px;padding:8px;border-bottom:1px solid var(--line)}
+  .weekly-table td{padding:10px 12px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;text-align:right}
+  .weekly-table td:first-child{text-align:left;font-weight:600;color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:.04em}
+  .weekly-table tr:last-child td{border-bottom:none}
+  .weekly-table tr:hover td{background:var(--panel2)}
+  .weekly-table td.empty{color:var(--muted);opacity:.5}
+  /* Analysis cards */
+  .analysis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px;margin-bottom:14px}
+  .analysis-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .analysis-card .a-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:700;font-size:13px;color:var(--text)}
+  .analysis-card .a-icon{font-size:18px}
+  .analysis-card .a-body{font-size:12px;line-height:1.6;color:var(--muted)}
+  .analysis-card .a-body b{color:var(--text)}
+  .analysis-card ul{margin:6px 0 0;padding-left:18px}
+  .analysis-card li{margin-bottom:4px}
+  .a-tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;margin-left:4px}
+  .a-tag.high{background:rgba(220,38,38,.12);color:var(--bad)}
+  .a-tag.mid{background:rgba(217,119,6,.12);color:var(--warn)}
+  .a-tag.low{background:rgba(5,150,105,.12);color:var(--good)}
+  /* ===== Login overlay ===== */
+  .login-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px}
+  .login-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:40px;width:100%;max-width:400px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+  .login-card .brand{text-align:center;margin-bottom:24px}
+  .login-card .brand h1{font-size:22px;margin:0 0 4px;color:var(--text)}
+  .login-card .brand .sub{color:var(--muted);font-size:12px}
+  .login-card label{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700;margin-bottom:6px}
+  .login-card input{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;font-family:inherit;margin-bottom:14px}
+  .login-card input:focus{outline:none;border-color:var(--accent)}
+  .login-card button{width:100%;background:var(--accent);color:#ffffff;border:none;padding:11px;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;transition:opacity .15s}
+  .login-card button:hover{opacity:.9}
+  .login-error{color:var(--bad);font-size:12px;margin-top:10px;text-align:center;min-height:16px}
+  .user-chip{background:var(--panel);border:1px solid var(--line);padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--text)}
+  .user-chip .role-admin{background:var(--accent);color:#fff;padding:1px 6px;border-radius:3px;font-size:10px}
+  .user-chip .role-viewer{background:var(--muted);color:#fff;padding:1px 6px;border-radius:3px;font-size:10px}
+  .logout-btn{background:transparent;border:1px solid var(--line);color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-family:inherit;margin-left:4px}
+  .logout-btn:hover{color:var(--bad);border-color:var(--bad)}
+  /* ===== Viewer mode: disable admin-only actions ===== */
+  body.viewer-mode .upload{pointer-events:none;opacity:.4;filter:grayscale(.5)}
+  body.viewer-mode .upload::after{content:'🔒 View-only mode — upload disabled';display:block;color:var(--bad);font-size:11px;font-weight:600;margin-top:8px}
+  body.viewer-mode .target-panel input{pointer-events:none;background:var(--panel)}
+  body.viewer-mode .target-panel .t-confirm{pointer-events:none;opacity:.4}
+  body.viewer-mode .target-panel select{pointer-events:none;opacity:.6}
+  body.viewer-mode .target-panel button{pointer-events:none;opacity:.4}
+  body.viewer-mode .cal-cell{pointer-events:none}
+  body.viewer-mode .cal-event{pointer-events:none}
+  body.viewer-mode .cal-head button[onclick*="addEvent"]{display:none}
+  body.viewer-mode .mini-upload{pointer-events:none;opacity:.4}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .platform-box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .platform-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:700;font-size:13px}
+  .platform-head .chip{font-size:10px;padding:2px 8px;border-radius:4px;font-weight:700}
+  .chip.tiktok{background:#000;color:#fff;border:1px solid #333}
+  .chip.shopee{background:#ee4d2d;color:#fff}
+  .rank-row{display:grid;grid-template-columns:28px 1fr 70px 80px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+  .rank-row:last-child{border-bottom:none}
+  .rank-row .rank{font-weight:800;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+  .rank-row .rank.top{color:var(--accent)}
+  .rank-row .sold{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+  .rank-row .gmv{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+  .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px}
+  .cal-nav{display:flex;gap:8px;align-items:center}
+  .cal-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px}
+  .cal-nav button:hover{border-color:var(--accent)}
+  .cal-month{font-size:16px;font-weight:700;min-width:160px;text-align:center}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .cal-day-head{background:var(--panel);text-align:center;padding:8px 4px;font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700;letter-spacing:.05em}
+  .cal-cell{background:var(--panel2);min-height:120px;padding:6px 8px;position:relative;font-size:11px}
+  .cal-cell.other{background:#0f1521;opacity:.4}
+  .cal-cell.today{background:var(--accent-bg);border:1px solid var(--accent)}
+  .cal-cell .date{font-weight:700;font-size:12px;margin-bottom:4px;color:var(--muted)}
+  .cal-cell.today .date{color:var(--accent)}
+  .cal-event{background:var(--accent-bg);border-left:2px solid var(--accent);border-radius:3px;padding:4px 6px;margin-bottom:3px;line-height:1.3;cursor:pointer}
+  .cal-event .guest{font-weight:700;color:var(--text);font-size:11px}
+  .cal-event .time{color:var(--accent);font-size:10px;font-weight:600}
+  .cal-event .meta{color:var(--muted);font-size:10px;margin-top:2px}
+  .cal-event .meta b{color:var(--text);font-weight:600}
+  .cal-event.scora{background:rgba(8,145,178,.08);border-left-color:#0891b2}
+  .cal-event.glamera{background:rgba(147,51,234,.08);border-left-color:#9333ea}
+  .cal-event.senne{background:rgba(5,150,105,.08);border-left-color:#059669}
+  [data-theme="dark"] .cal-event.scora{background:rgba(34,211,238,.1);border-left-color:#22d3ee}
+  [data-theme="dark"] .cal-event.glamera{background:rgba(192,132,252,.1);border-left-color:#c084fc}
+  [data-theme="dark"] .cal-event.senne{background:rgba(134,239,172,.1);border-left-color:#86efac}
+  .files-list{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-top:8px;font-size:11px;max-height:120px;overflow-y:auto}
+  .files-list .f{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--line)}
+  .files-list .f:last-child{border-bottom:none}
+  .empty-state{background:var(--panel2);border:1px dashed var(--line);border-radius:10px;padding:40px;text-align:center;color:var(--muted);font-size:13px;margin:14px 0}
+  .empty-state b{color:var(--text);display:block;margin-bottom:6px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN OVERLAY -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <div class="brand">
+      <h1>🎯 Fit Corpora Live Streaming</h1>
+      <div class="sub">Dashboard Login</div>
+    </div>
+    <form onsubmit="event.preventDefault();doLogin()">
+      <label>Username</label>
+      <input id="loginUser" autocomplete="off" autofocus>
+      <label>Password</label>
+      <input id="loginPass" type="password" autocomplete="off">
+      <button type="submit">Login</button>
+    </form>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+    <div>
+      <h1>Live Streaming Performance Dashboard</h1>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v0.8</span></div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="user-chip" id="userChip" style="display:none">
+        <span id="userName">—</span>
+        <span id="userRole" class="role-viewer">—</span>
+        <button class="logout-btn" onclick="logout()">Logout</button>
+      </span>
+      <button class="collapse-btn" id="targetToggle" onclick="toggleNavPanels()">👁️ <span id="targetToggleLabel">Hide Panels</span></button>
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark mode">🌙</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="s1"><span class="num">01</span> Realtime Performance</button>
+    <button class="tab" data-tab="s2"><span class="num">02</span> Traffic Live Streaming</button>
+    <button class="tab" data-tab="s4"><span class="num">03</span> Top 10 Selling</button>
+    <button class="tab" data-tab="s7"><span class="num">04</span> Analysis</button>
+    <button class="tab" data-tab="s3"><span class="num">05</span> Host Performance</button>
+    <button class="tab" data-tab="s5"><span class="num">06</span> Kalender Collab</button>
+    <button class="tab" data-tab="s6"><span class="num">07</span> Jadwal Host</button>
+  </div>
+
+  <!-- TARGET SETTINGS -->
+  <div class="target-panel" id="targetPanel">
+    <div class="t-head">
+      <div class="t-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        🎯 Target GMV untuk
+        <select class="brand-select" id="tgtMonth" style="text-transform:none;letter-spacing:normal"></select>
+        <span id="tSavedNote" class="t-saved" style="display:none">✓ Target tersimpan</span>
+      </div>
+      <div class="t-total">Total: <span id="tTotal">Rp 0</span></div>
+    </div>
+    <div class="t-grid">
+      <div class="t-field"><label>Scora (Rp)</label><input type="number" id="tgtScora" value="" step="10000000" placeholder="0"><span class="hint" id="tgtScoraFmt">Rp 0</span></div>
+      <div class="t-field"><label>Glamera (Rp)</label><input type="number" id="tgtGlamera" value="" step="10000000" placeholder="0"><span class="hint" id="tgtGlameraFmt">Rp 0</span></div>
+      <div class="t-field"><label>Senne (Rp)</label><input type="number" id="tgtSenne" value="" step="10000000" placeholder="0"><span class="hint" id="tgtSenneFmt">Rp 0</span></div>
+      <button class="t-confirm" onclick="confirmTargets()">Confirm Target</button>
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <span>Pilih bulan → input target → klik Confirm. Bisa set target untuk bulan ke depan sekarang. Dashboard pacing auto-pakai target sesuai bulan data.</span>
+      <span><button onclick="clearAllTargets()" style="background:transparent;border:1px solid var(--line);color:var(--muted);padding:3px 8px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:10px">🗑 Clear All Saved</button></span>
+    </div>
+  </div>
+
+  <!-- ============== SEGMENT 1 ============== -->
+  <div class="seg active" id="s1">
+    <div class="seg-title"><span class="badge">01</span><h2 style="margin:0">Realtime Performance</h2></div>
+
+    <!-- Realtime clock -->
+    <div class="realtime">
+      <div>
+        <div class="sub"><span class="dot"></span> Live sekarang</div>
+        <div class="clock" id="clock">—</div>
+        <div class="sub" id="dateStr">—</div>
+      </div>
+      <div style="text-align:right">
+        <div class="sub">Data terakhir</div>
+        <div class="clock" id="dataDate" style="font-size:18px">—</div>
+        <div class="sub" id="dataBrands">Belum ada data</div>
+      </div>
+    </div>
+
+    <!-- Overall GMV -->
+    <div class="grid g3" style="margin-bottom:14px">
+      <div class="card" style="grid-column:span 2">
+        <div class="label">Overall Target GMV · Desember 2026</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div class="val" id="overallActual">Rp 0</div>
+          <div class="val sm" id="overallPct">0%</div>
+        </div>
+        <div class="bar"><span id="overallBar" style="width:0%"></span></div>
+        <div class="mom flat" id="overallSub">Target bulanan: <b>Rp 1.5 M</b></div>
+      </div>
+      <div class="card">
+        <div class="label">Daily Average GMV</div>
+        <div class="val sm" id="dailyAvg">Rp 0</div>
+        <div class="mom flat" id="dailyNote">dari <span id="dailyDays">0</span> hari data</div>
+      </div>
+    </div>
+
+    <!-- Per brand -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="label" style="margin-bottom:12px">Target per Brand (MTD)</div>
+      <div id="brandRows">
+        <div class="empty-state" style="padding:20px;margin:0"><b>Belum ada data</b>Upload file performance brand untuk lihat breakdown</div>
+      </div>
+    </div>
+
+    <!-- Pacing & Forecast -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="label" style="margin-bottom:12px">📈 Daily Pacing & Forecast — <span id="pacingSub" style="text-transform:none;color:var(--muted);font-weight:400">bisa achieve target bulanan ga?</span></div>
+      <div id="pacingContent">
+        <div class="empty-state" style="padding:20px;margin:0"><b>Belum bisa hitung pacing</b>Upload data performance dulu untuk lihat apakah on track atau perlu push</div>
+      </div>
+    </div>
+
+    <!-- Platform Contribution (TikTok vs Shopee) -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="label" style="margin-bottom:12px">🍰 Platform Contribution per Brand — TikTok vs Shopee (MTD, by GMV)</div>
+      <div id="platformContent">
+        <div class="empty-state" style="padding:20px;margin:0"><b>Belum bisa hitung platform split</b>Upload data TikTok dan/atau Shopee per brand</div>
+      </div>
+    </div>
+
+    <!-- Traffic metrics (6 cards, Ads & ROI dihapus) -->
+    <div class="toolbar">
+      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">Traffic Metrics — Latest Upload per Brand</div>
+      <select class="brand-select" id="metricBrand">
+        <option value="all">📊 All Brands (sum/avg)</option>
+        <option value="Scora">Scora</option>
+        <option value="Glamera">Glamera</option>
+        <option value="Senne">Senne</option>
+      </select>
+    </div>
+    <div class="grid g3 metrics">
+      <div class="card"><div class="label">Impressions</div><div class="val" id="m_imp">—</div><div class="mom flat" id="m_imp_sub">—</div></div>
+      <div class="card"><div class="label">Views (Tap-Through)</div><div class="val" id="m_view">—</div><div class="mom flat" id="m_view_sub">—</div></div>
+      <div class="card"><div class="label">Tap-Through Rate</div><div class="val" id="m_ttr">—</div><div class="mom flat">Views / Impressions</div></div>
+      <div class="card"><div class="label">Show GPM (avg)</div><div class="val" id="m_gpm">—</div><div class="mom flat">Gross merch per mille</div></div>
+      <div class="card"><div class="label">Avg Watch Time</div><div class="val" id="m_dur">—</div><div class="mom flat">per viewer (detik)</div></div>
+      <div class="card"><div class="label">AOV (avg)</div><div class="val" id="m_aov">—</div><div class="mom flat">Avg order value</div></div>
+    </div>
+
+    <!-- Trend Chart Harian -->
+    <div class="trend-box">
+      <div class="toolbar" style="margin-bottom:10px">
+        <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">📈 Trend Harian</div>
+        <select class="brand-select" id="trendMetric">
+          <option value="gmv">GMV</option>
+          <option value="imp">Impressions</option>
+          <option value="views">Views</option>
+          <option value="ttr">Tap-Through Rate (%)</option>
+          <option value="gpm">Show GPM</option>
+          <option value="dur">Avg Watch Time (detik)</option>
+          <option value="items">Items Sold</option>
+          <option value="aov">AOV</option>
+        </select>
+        <select class="brand-select" id="trendPlatform">
+          <option value="all">📊 All Platform (agg)</option>
+          <option value="TikTok">TikTok only</option>
+          <option value="Shopee">Shopee only</option>
+        </select>
+      </div>
+      <div id="trendChart"><div class="empty-state" style="margin:0;padding:30px"><b>Belum ada data trend</b>Upload file performance minimal 2 hari untuk lihat trend grafik</div></div>
+      <div class="trend-legend" id="trendLegend"></div>
+      <div style="text-align:center;color:var(--muted);font-size:10px;margin-top:6px">Klik nama brand untuk hide/show line-nya</div>
+    </div>
+
+    <!-- Trend Mingguan — Comparison Table -->
+    <div class="trend-box">
+      <div class="toolbar" style="margin-bottom:10px">
+        <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">📊 Trend Mingguan — Comparison</div>
+        <select class="brand-select" id="weeklyMonth"></select>
+        <select class="brand-select" id="weeklyBrand">
+          <option value="all">📊 All Brands</option>
+          <option value="Scora">Scora</option>
+          <option value="Glamera">Glamera</option>
+          <option value="Senne">Senne</option>
+        </select>
+      </div>
+      <div id="weeklyContent"><div class="empty-state" style="margin:0;padding:30px"><b>Belum ada data mingguan</b>Upload data performance untuk lihat comparison per minggu</div></div>
+    </div>
+
+    <div class="insight" id="s1Insight">
+      <b>Insight:</b> Upload file performance brand (TikTok/Shopee) untuk lihat agregat GMV, impression, dan metrik traffic per brand. Dashboard auto-detect tanggal dari sel R1 dan brand dari nama file.
+    </div>
+
+    <!-- Upload zone -->
+    <div class="upload" id="s1Upload" onclick="document.getElementById('s1File').click()" style="margin-top:14px;margin-bottom:0">
+      <div class="ico">📤</div>
+      <div><b>Upload Excel Performance per Brand per Hari</b></div>
+      <div class="upload-mini">Format: <code>Tiktok_[Brand]_[Tanggal]_Desember_2026.xlsx</code> · Bisa upload banyak file sekaligus · Sheet wajib: <code>performance_detail</code></div>
+      <div class="status" id="s1Status"></div>
+    </div>
+    <input type="file" id="s1File" accept=".xlsx,.xls,.csv" multiple style="display:none">
+    <div style="text-align:center;color:var(--muted);font-size:10px;margin-top:6px">File TikTok (.xlsx): <code>Tiktok_[Brand]_[Tgl]_...</code> · File Shopee (.csv): <code>Shopee_[Brand]_[Tgl]_...</code></div>
+  </div>
+
+  <!-- ============== SEGMENT 2 ============== -->
+  <div class="seg" id="s2">
+    <div class="seg-title"><span class="badge">02</span><h2 style="margin:0">Traffic Live Streaming</h2></div>
+
+    <div class="toolbar">
+      <div class="sub" style="margin:0;flex:1">Breakdown sumber traffic TikTok Live Streaming — bandingkan hari terakhir vs hari sebelumnya</div>
+      <select class="brand-select" id="s2Brand">
+        <option value="Scora">Scora</option>
+        <option value="Glamera">Glamera</option>
+        <option value="Senne">Senne</option>
+      </select>
+    </div>
+
+    <div id="s2Content">
+      <div class="empty-state"><b>Belum ada data traffic</b>Upload file traffic brand untuk lihat sumber traffic Live Streaming</div>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:#5eead4"></i> Hari terbaru</span>
+      <span><i style="background:#475569"></i> Hari sebelumnya</span>
+    </div>
+    <div class="insight" id="s2Insight">
+      <b>Insight:</b> Analisis muncul otomatis setelah data traffic di-upload.
+    </div>
+
+    <div class="upload" onclick="document.getElementById('s2File').click()" style="margin-top:14px;margin-bottom:0">
+      <div class="ico">📤</div>
+      <div><b>Upload Excel Traffic per Brand per Hari</b></div>
+      <div class="upload-mini">Format: <code>Traffic_[Brand]_[Tanggal]_Desember_2026.xlsx</code> · Sheet wajib: <code>traffic_source_detail</code></div>
+      <div class="status" id="s2Status"></div>
+    </div>
+    <input type="file" id="s2File" accept=".xlsx,.xls,.csv" multiple style="display:none">
+  </div>
+
+  <!-- ============== SEGMENT 3: Host Performance (now position 05) ============== -->
+  <div class="seg" id="s3">
+    <div class="seg-title"><span class="badge">05</span><h2 style="margin:0">Host Performance</h2></div>
+    <div class="sub" style="margin-bottom:14px">Grading matriks: <b>Host ROI</b> · <b>Items Sold/Hour</b> · <b>GMV/Hour</b> · <b>GPM</b></div>
+
+    <!-- SECTION A: Detail Bulanan -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="toolbar">
+        <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">📊 Detail Performance per Bulan</div>
+        <select class="brand-select" id="hostMonth">
+          <option value="2026-12">Desember 2026</option>
+          <option value="2026-11">November 2026</option>
+          <option value="2026-10">Oktober 2026</option>
+          <option value="2026-09">September 2026</option>
+          <option value="2026-08">Agustus 2026</option>
+          <option value="2026-07">Juli 2026</option>
+          <option value="2026-06">Juni 2026</option>
+          <option value="2026-05">Mei 2026</option>
+          <option value="2026-04">April 2026</option>
+          <option value="2026-03">Maret 2026</option>
+          <option value="2026-02">Februari 2026</option>
+          <option value="2026-01">Januari 2026</option>
+        </select>
+      </div>
+      <div class="legend" style="margin:8px 0 12px">
+        <span><span class="pill green">Green</span> Top — bonus & jadikan trainer</span>
+        <span><span class="pill white">White</span> Konsisten — maintain</span>
+        <span><span class="pill orange">Orange</span> Need coaching</span>
+        <span><span class="pill red">Red</span> Evaluasi kontrak</span>
+      </div>
+      <table id="hostTable">
+        <thead><tr><th>Grade</th><th>Host</th><th>Brand / Slot</th><th>Host ROI</th><th>Items/Hr</th><th>GMV/Hr</th><th>GPM</th><th>Catatan</th></tr></thead>
+        <tbody id="hostBody"></tbody>
+      </table>
+    </div>
+
+    <!-- SECTION B: Trend Semester -->
+    <div class="card" style="margin-bottom:14px">
+      <div class="toolbar">
+        <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">📈 Trend Color Grade per Semester</div>
+        <select class="brand-select" id="hostSemester">
+          <option value="H2-2026">H2 — Juli s/d Desember 2026</option>
+          <option value="H1-2026">H1 — Januari s/d Juni 2026</option>
+        </select>
+      </div>
+      <div class="sub" style="margin-bottom:10px">Evaluasi per 6 bulan — lihat perubahan grade tiap host untuk basis promosi / coaching / non-renewal</div>
+      <table id="trendTable">
+        <thead><tr id="trendHead"></tr></thead>
+        <tbody id="trendBody"></tbody>
+      </table>
+    </div>
+
+    <div class="upload" onclick="document.getElementById('hostFile').click()" style="margin-top:14px;margin-bottom:0">
+      <div class="ico">📤</div>
+      <div><b>Upload data performance host bulanan</b></div>
+      <div class="upload-mini">File .xlsx/.csv — format kolom belum di-standardize, perlu aku tau struktur excelnya nanti</div>
+      <div class="status" id="hostStatus"></div>
+    </div>
+    <input type="file" id="hostFile" accept=".xlsx,.xls,.csv" style="display:none">
+  </div>
+
+  <!-- ============== SEGMENT 4: Top 10 Selling (now position 03) ============== -->
+  <div class="seg" id="s4">
+    <div class="seg-title"><span class="badge">03</span><h2 style="margin:0">Top 10 Selling Product</h2></div>
+    <div class="toolbar">
+      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">Best seller per platform — MTD</div>
+      <select class="brand-select" id="topBrand">
+        <option value="all">📊 All Brands</option>
+        <option value="scora">Scora</option>
+        <option value="glamera">Glamera</option>
+        <option value="senne">Senne</option>
+      </select>
+      <label class="mini-upload">📄 Upload Excel<input type="file" id="topFile" accept=".xlsx,.xls,.csv" style="display:none"></label>
+      <span id="topStatus" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+    <div class="split">
+      <div class="platform-box">
+        <div class="platform-head"><span class="chip tiktok">TikTok Shop</span> <span style="color:var(--muted);font-weight:400;font-size:11px">— 10 produk teratas</span></div>
+        <div id="ttkList"></div>
+      </div>
+      <div class="platform-box">
+        <div class="platform-head"><span class="chip shopee">Shopee Live</span> <span style="color:var(--muted);font-weight:400;font-size:11px">— 10 produk teratas</span></div>
+        <div id="spList"></div>
+      </div>
+    </div>
+    <div class="insight"><b>Cross-platform insight:</b> Scora Glow Serum #1 di TikTok tapi #2 di Shopee — Shopee lebih price-sensitive, TikTok lebih discovery. <b>Rekomendasi:</b> push bundle Scora Serum + Toner di TikTok (same brand upsell), flash sale Lip Tint di Shopee (user udah warm).</div>
+  </div>
+
+  <!-- ============== SEGMENT 5: Kalender (now position 06) ============== -->
+  <div class="seg" id="s5">
+    <div class="seg-title"><span class="badge">06</span><h2 style="margin:0">Kalender Live Collaboration</h2></div>
+    <div class="sub" style="margin-bottom:14px">Jadwal kolaborasi dengan Team Brand — bintang tamu, jam, operator & host per slot</div>
+
+    <div class="cal-head">
+      <div class="cal-nav">
+        <button onclick="calMove(-1)">‹ Prev</button>
+        <div class="cal-month" id="calMonth">Desember 2026</div>
+        <button onclick="calMove(1)">Next ›</button>
+      </div>
+      <div style="display:flex;gap:12px;font-size:11px;color:var(--muted);align-items:center">
+        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#0891b2;display:inline-block;border-radius:2px"></i> Scora</span>
+        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#9333ea;display:inline-block;border-radius:2px"></i> Glamera</span>
+        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#059669;display:inline-block;border-radius:2px"></i> Senne</span>
+        <button onclick="addEvent()" style="background:var(--accent);color:#ffffff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:700;font-family:inherit;font-size:11px">+ Tambah Manual</button>
+      </div>
+    </div>
+
+    <div class="cal-grid" id="calGrid"></div>
+
+    <div class="insight"><b>Tips:</b> Upload file SOP → event approved untuk Scora/Glamera/Senne auto-populate ke kalender. Kamu masih bisa tambah event manual atau edit host (file tidak punya kolom host).</div>
+
+    <div class="upload" onclick="document.getElementById('s5File').click()" style="margin-top:14px;margin-bottom:0">
+      <div class="ico">📤</div>
+      <div><b>Upload SOP Live Collab Request</b></div>
+      <div class="upload-mini">File: <code>SOP_Live_Collab_Request-_*.xlsx</code> · Sheet wajib: <code>Live Collab Tracker</code> · Auto-filter untuk Scora, Glamera, Senne</div>
+      <div class="status" id="s5Status"></div>
+    </div>
+    <input type="file" id="s5File" accept=".xlsx,.xls,.csv" style="display:none">
+  </div>
+
+  <!-- ============== SEGMENT 6: Jadwal Host (now position 07) ============== -->
+  <div class="seg" id="s6">
+    <div class="seg-title"><span class="badge">07</span><h2 style="margin:0">Jadwal Host Live Streaming</h2></div>
+    <div class="sub" style="margin-bottom:14px">Host cek jadwal live mereka — pilih nama untuk lihat slot minggu ini & minggu depan</div>
+
+    <div class="toolbar" style="gap:10px;align-items:center">
+      <input type="text" class="sched-search" id="schedSearch" placeholder="🔍 Cari host (ketik nama)..." list="hostListDL" autocomplete="off" style="flex:1">
+      <datalist id="hostListDL"></datalist>
+      <select class="brand-select" id="schedBrand">
+        <option value="all">📊 All Brands</option>
+        <option value="Scora">Scora</option>
+        <option value="Glamera">Glamera</option>
+        <option value="Senne">Senne</option>
+      </select>
+    </div>
+    <div class="toolbar" style="gap:10px;align-items:center;margin-top:8px;margin-bottom:14px">
+      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px;flex:0">Periode:</div>
+      <input type="date" class="sched-date" id="schedStart">
+      <div class="preset-group">
+        <button class="preset-btn" data-preset="1">1 Hari</button>
+        <button class="preset-btn active" data-preset="7">1 Minggu</button>
+        <button class="preset-btn" data-preset="14">2 Minggu</button>
+        <button class="preset-btn" data-preset="30">1 Bulan</button>
+        <button class="preset-btn" data-preset="custom">Custom</button>
+      </div>
+      <input type="date" class="sched-date" id="schedEnd" style="display:none" title="Sampai tanggal">
+      <span style="color:var(--muted);font-size:11px" id="schedRangeLabel"></span>
+    </div>
+
+    <div id="schedContent"></div>
+
+    <div class="insight"><b>Tips:</b> Jadwal ini auto-sync dari Kalender Live Collab (Segment 05) + schedule tetap per slot. Host bisa WhatsApp Live Leader kalau ada bentrok jadwal.</div>
+
+    <div class="upload" onclick="document.getElementById('schedFile').click()" style="margin-top:14px;margin-bottom:0">
+      <div class="ico">📤</div>
+      <div><b>Upload Schedule Host Mingguan</b></div>
+      <div class="upload-mini">Upload <code>Schedule_[Brand].xlsx</code> — bisa multi-file · Format: header "SCHEDULE HOST & CO-HOST [HARI], [TANGGAL]" + section SHOPEE/TIKTOK dengan TIME/DURATION/HOST columns</div>
+      <div class="status" id="schedStatus"></div>
+    </div>
+    <input type="file" id="schedFile" accept=".xlsx,.xls,.csv" multiple style="display:none">
+  </div>
+
+  <!-- ============== SEGMENT 7: Analysis (position 04, new) ============== -->
+  <div class="seg" id="s7">
+    <div class="seg-title"><span class="badge">04</span><h2 style="margin:0">Analysis & Recommendations</h2></div>
+    <div class="sub" style="margin-bottom:14px">Analisa otomatis dari data Realtime, Traffic, Top 10 Selling — plus cross-brand learning (apa yang bikin satu brand menang, yang lain bisa adopt)</div>
+
+    <div id="analysisContent">
+      <div class="empty-state"><b>Belum bisa analisa</b>Upload data di Segment 01 (Realtime) & 02 (Traffic) dulu, analisa otomatis muncul di sini.</div>
+    </div>
+  </div>
+
+  <div class="footer">Prototype v0.8 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync via Supabase · 📊 Fixed TTR/GPM/WatchTime</div>
+</div>
+
+<script>
+// ========= Supabase Client =========
+const SUPABASE_URL = 'https://fodkrwcqqrylcabbotph.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZvZGtyd2NxcXJ5bGNhYmJvdHBoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4MTI1ODEsImV4cCI6MjExMjM4ODU4MX0.VnkMye1O9QoJHMhU8mQznRVdlQmTc5jnS69lgwxM6qo';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ========= Data Layer (async Supabase ops) =========
+async function dbLoadTargets(){
+  const { data, error } = await sb.from('targets').select('*');
+  if (error){ console.error('loadTargets:', error); return; }
+  for (const row of data){
+    SAVED_TARGETS[row.month] = {
+      Scora: Number(row.scora) || 0,
+      Glamera: Number(row.glamera) || 0,
+      Senne: Number(row.senne) || 0
+    };
+  }
+}
+async function dbSaveTarget(month, vals){
+  const { error } = await sb.from('targets').upsert({
+    month, scora: vals.Scora, glamera: vals.Glamera, senne: vals.Senne,
+    updated_at: new Date().toISOString()
+  });
+  if (error) console.error('saveTarget:', error);
+  return !error;
+}
+async function dbLoadPerformance(){
+  const { data, error } = await sb.from('performance').select('*');
+  if (error){ console.error('loadPerf:', error); return; }
+  for (const r of data){
+    if (!s1Store[r.brand]) s1Store[r.brand] = {};
+    if (!s1Store[r.brand][r.date]) s1Store[r.brand][r.date] = {};
+    s1Store[r.brand][r.date][r.platform] = {
+      gmv: Number(r.gmv), imp: Number(r.imp), views: Number(r.views),
+      items: r.items, orders: r.orders,
+      avgGpm: Number(r.avg_gpm), avgDur: Number(r.avg_dur), avgAov: Number(r.avg_aov),
+      ttr: Number(r.ttr), count: r.session_count
+    };
+  }
+}
+async function dbSavePerformance(brand, date, platform, agg){
+  const { error } = await sb.from('performance').upsert({
+    brand, date, platform,
+    gmv: agg.gmv || 0, imp: agg.imp || 0, views: agg.views || 0,
+    items: agg.items || 0, orders: agg.orders || 0,
+    avg_gpm: agg.avgGpm || 0, avg_dur: agg.avgDur || 0, avg_aov: agg.avgAov || 0,
+    ttr: agg.ttr || 0, session_count: agg.count || 1,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'brand,date,platform' });
+  if (error) console.error('savePerf:', error);
+  return !error;
+}
+async function dbLoadTrafficSources(){
+  const { data, error } = await sb.from('traffic_sources').select('*');
+  if (error){ console.error('loadTraffic:', error); return; }
+  for (const r of data){
+    if (!s2Store[r.brand]) s2Store[r.brand] = {};
+    if (!s2Store[r.brand][r.date]) s2Store[r.brand][r.date] = [];
+    s2Store[r.brand][r.date].push({
+      main: r.main_source, sub: r.sub_source || '',
+      imp: Number(r.imp), views: Number(r.views), gmv: Number(r.gmv),
+      ttr: Number(r.ttr), gpm: Number(r.gpm), ctr: Number(r.ctr), ctor: Number(r.ctor)
+    });
+  }
+}
+async function dbSaveTrafficSources(brand, date, rows){
+  await sb.from('traffic_sources').delete().eq('brand', brand).eq('date', date);
+  const payload = rows.map(r => ({
+    brand, date, main_source: r.main, sub_source: r.sub || null,
+    imp: r.imp, views: r.views, gmv: r.gmv,
+    ttr: r.ttr, gpm: r.gpm, ctr: r.ctr, ctor: r.ctor
+  }));
+  const { error } = await sb.from('traffic_sources').insert(payload);
+  if (error) console.error('saveTraffic:', error);
+  return !error;
+}
+async function dbLoadSchedule(){
+  const { data, error } = await sb.from('schedule').select('*');
+  if (error){ console.error('loadSched:', error); return; }
+  scheduleStore.length = 0;
+  for (const r of data){
+    scheduleStore.push({
+      brand: r.brand, date: r.date, platform: r.platform,
+      time: r.time_slot, duration: Number(r.duration) || 0, host: r.host
+    });
+  }
+}
+async function dbSaveScheduleBrand(brand, entries){
+  await sb.from('schedule').delete().eq('brand', brand);
+  if (!entries.length) return true;
+  // Supabase has payload size limits — batch insert in chunks of 500
+  for (let i = 0; i < entries.length; i += 500){
+    const chunk = entries.slice(i, i+500).map(e => ({
+      brand: e.brand, date: e.date, platform: e.platform,
+      time_slot: e.time, duration: e.duration, host: e.host
+    }));
+    const { error } = await sb.from('schedule').insert(chunk);
+    if (error){ console.error('saveSched:', error); return false; }
+  }
+  return true;
+}
+async function dbLoadEvents(){
+  const { data, error } = await sb.from('collab_events').select('*');
+  if (error){ console.error('loadEvents:', error); return; }
+  for (const k of Object.keys(events)) delete events[k];
+  for (const r of data){
+    if (!events[r.date]) events[r.date] = [];
+    events[r.date].push({
+      _id: r.id,
+      brand: r.brand || 'scora', guest: r.guest || 'TBC',
+      time: r.event_time || 'TBC', operator: r.operator || '-',
+      host: r.host || 'TBD', _fromFile: !!r.from_file
+    });
+  }
+}
+async function dbSaveEvent(ev, date){
+  const { data, error } = await sb.from('collab_events').insert({
+    brand: ev.brand, date, guest: ev.guest, event_time: ev.time,
+    operator: ev.operator, host: ev.host, from_file: !!ev._fromFile
+  }).select();
+  if (error){ console.error('saveEvent:', error); return null; }
+  return data[0]?.id;
+}
+async function dbDeleteEvent(id){
+  if (!id) return;
+  const { error } = await sb.from('collab_events').delete().eq('id', id);
+  if (error) console.error('deleteEvent:', error);
+}
+async function dbClearFileEvents(){
+  await sb.from('collab_events').delete().eq('from_file', true);
+}
+async function dbBulkInsertEvents(evList){
+  if (!evList.length) return;
+  for (let i = 0; i < evList.length; i += 500){
+    const chunk = evList.slice(i, i+500);
+    const { error } = await sb.from('collab_events').insert(chunk);
+    if (error) console.error('bulkEvents:', error);
+  }
+}
+
+async function loadAllFromSupabase(){
+  console.log('⏳ Loading data from Supabase...');
+  try {
+    await Promise.all([
+      dbLoadTargets(),
+      dbLoadPerformance(),
+      dbLoadTrafficSources(),
+      dbLoadSchedule(),
+      dbLoadEvents()
+    ]);
+    console.log('✅ Supabase data loaded');
+    // Re-render everything
+    if (document.getElementById('tgtMonth')){
+      populateMonthDropdown();
+      loadMonthToInputs(activeEditMonth);
+    }
+    if (typeof renderS1 === 'function') renderS1();
+    if (typeof renderS2 === 'function') renderS2();
+    if (typeof renderSchedule === 'function'){ populateHostOptions(); renderSchedule(); }
+    if (typeof renderCal === 'function') renderCal();
+  } catch(e){ console.error('loadAll error:', e); }
+}
+
+// Realtime subscription: viewer auto-update saat admin upload
+function setupRealtimeSync(){
+  const channel = sb.channel('fitcorpora-sync')
+    .on('postgres_changes', { event: '*', schema: 'public' }, payload => {
+      console.log('🔄 Realtime change:', payload.table, payload.eventType);
+      // Debounced reload
+      clearTimeout(window._syncTimer);
+      window._syncTimer = setTimeout(loadAllFromSupabase, 500);
+    })
+    .subscribe();
+}
+
+// ========= Auth / Login =========
+const USERS = {
+  'Admin': { password: 'Admin123', role: 'admin' },
+  'View':  { password: 'View123',  role: 'viewer' }
+};
+function applyRole(username, role){
+  document.body.classList.toggle('viewer-mode', role === 'viewer');
+  const chip = document.getElementById('userChip');
+  if (chip){
+    chip.style.display = 'inline-flex';
+    document.getElementById('userName').textContent = '👤 '+username;
+    const r = document.getElementById('userRole');
+    r.textContent = role === 'admin' ? 'ADMIN' : 'VIEWER';
+    r.className = role === 'admin' ? 'role-admin' : 'role-viewer';
+  }
+}
+function hideLogin(){ const o = document.getElementById('loginOverlay'); if (o) o.style.display = 'none'; }
+function showLogin(){ const o = document.getElementById('loginOverlay'); if (o) o.style.display = 'flex'; }
+function checkSession(){
+  try {
+    const raw = localStorage.getItem('fitcorpora_auth');
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    const u = USERS[s.user];
+    if (u && u.password === s.pass){
+      applyRole(s.user, u.role);
+      hideLogin();
+      // Load data dari Supabase + setup realtime
+      setTimeout(() => { loadAllFromSupabase(); setupRealtimeSync(); }, 100);
+      return true;
+    }
+  } catch(e){}
+  return false;
+}
+function doLogin(){
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value;
+  const err = document.getElementById('loginError');
+  if (USERS[u] && USERS[u].password === p){
+    try { localStorage.setItem('fitcorpora_auth', JSON.stringify({user:u, pass:p})); } catch(e){}
+    applyRole(u, USERS[u].role);
+    hideLogin();
+    err.textContent = '';
+    // Load data dari Supabase + setup realtime
+    setTimeout(() => { loadAllFromSupabase(); setupRealtimeSync(); }, 100);
+  } else {
+    err.textContent = '❌ Username atau password salah';
+    document.getElementById('loginPass').value = '';
+  }
+}
+function logout(){
+  try { localStorage.removeItem('fitcorpora_auth'); } catch(e){}
+  document.body.classList.remove('viewer-mode');
+  document.getElementById('userChip').style.display = 'none';
+  document.getElementById('loginUser').value = '';
+  document.getElementById('loginPass').value = '';
+  showLogin();
+}
+// Boot: try restore session
+checkSession();
+
+// ========= Nav + Target collapse =========
+let navHiddenByUser = false;
+function getActiveTab(){
+  const active = document.querySelector('.tab.active');
+  return active ? active.dataset.tab : 's1';
+}
+function syncTargetVisibility(){
+  const target = document.getElementById('targetPanel');
+  if (!target) return;
+  // Target only visible on s1 AND when not hidden by user
+  const shouldShow = getActiveTab() === 's1' && !navHiddenByUser;
+  target.classList.toggle('hidden', !shouldShow);
+}
+function toggleNavPanels(){
+  navHiddenByUser = !navHiddenByUser;
+  document.querySelector('.tabs').classList.toggle('hidden', navHiddenByUser);
+  document.getElementById('targetToggleLabel').textContent = navHiddenByUser ? 'Show Panels' : 'Hide Panels';
+  syncTargetVisibility();
+}
+
+// ========= Theme toggle =========
+function applyTheme(mode){
+  if (mode === 'dark'){
+    document.documentElement.setAttribute('data-theme','dark');
+    document.getElementById('themeToggle').textContent = '☀️';
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    document.getElementById('themeToggle').textContent = '🌙';
+  }
+}
+function toggleTheme(){
+  const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  const next = current === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('theme', next); } catch(e){}
+  applyTheme(next);
+}
+try {
+  const saved = localStorage.getItem('theme');
+  if (saved) applyTheme(saved);
+} catch(e){}
+
+const MY_BRANDS = ['Scora','Glamera','Senne'];
+const ALL_BRANDS = ['Scora','Glamera','Senne','Hairinc','Facetology','Deoxide'];
+
+// ========= Simple localStorage wrapper (swap with API later) =========
+const STORAGE_KEY = 'fitcorpora_dashboard_v1';
+const storage = {
+  load(){
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+    catch(e){ return {}; }
+  },
+  save(data){
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); return true; }
+    catch(e){ console.warn('Storage save failed:', e); return false; }
+  },
+  patch(partial){
+    const cur = this.load(); Object.assign(cur, partial); return this.save(cur);
+  }
+};
+
+// Targets per month: { 'YYYY-MM': { Scora, Glamera, Senne } }
+const SAVED_TARGETS = {
+  '2026-12': { Scora: 700e6, Glamera: 500e6, Senne: 300e6 }
+};
+// Hydrate from localStorage if present
+(() => {
+  const s = storage.load();
+  if (s.targets && typeof s.targets === 'object'){
+    for (const [k,v] of Object.entries(s.targets)) SAVED_TARGETS[k] = v;
+  }
+})();
+let activeEditMonth = '2026-12';
+const MONTH_NAMES_FULL = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+function getTargetForMonth(brand, ym){
+  return (SAVED_TARGETS[ym] || {})[brand] || 0;
+}
+// Legacy alias used in renderS1 — kept dynamic
+let BRAND_TARGETS = { Scora: 700e6, Glamera: 500e6, Senne: 300e6 };
+
+// Populate month dropdown: 3 bulan belakang, bulan ini, 12 bulan depan
+function populateMonthDropdown(){
+  const sel = document.getElementById('tgtMonth');
+  if (!sel) return;
+  const now = new Date();
+  const defaultYM = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  if (!activeEditMonth || !Object.prototype.hasOwnProperty.call(SAVED_TARGETS, activeEditMonth)){
+    // keep activeEditMonth as is (user-chosen) — only default on first load
+  }
+  const options = [];
+  for (let offset = -3; offset <= 12; offset++){
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = `${MONTH_NAMES_FULL[d.getMonth()]} ${d.getFullYear()}`;
+    const saved = SAVED_TARGETS[ym] ? ' ✓' : '';
+    options.push(`<option value="${ym}"${ym === activeEditMonth ? ' selected' : ''}>${label}${saved}</option>`);
+  }
+  sel.innerHTML = options.join('');
+}
+
+function loadMonthToInputs(ym){
+  activeEditMonth = ym;
+  const t = SAVED_TARGETS[ym] || {};
+  document.getElementById('tgtScora').value = t.Scora || '';
+  document.getElementById('tgtGlamera').value = t.Glamera || '';
+  document.getElementById('tgtSenne').value = t.Senne || '';
+  ['Scora','Glamera','Senne'].forEach(b => updateTargetHint(b));
+  updateTargetTotal();
+}
+
+function updateTargetHint(brand){
+  const v = parseFloat(document.getElementById('tgt'+brand).value) || 0;
+  document.getElementById('tgt'+brand+'Fmt').textContent = fmtIDR(v);
+}
+function updateTargetTotal(){
+  const total = ['Scora','Glamera','Senne'].reduce((a,b) => a + (parseFloat(document.getElementById('tgt'+b).value) || 0), 0);
+  document.getElementById('tTotal').textContent = fmtIDR(total);
+}
+async function confirmTargets(){
+  const vals = {
+    Scora: parseFloat(document.getElementById('tgtScora').value) || 0,
+    Glamera: parseFloat(document.getElementById('tgtGlamera').value) || 0,
+    Senne: parseFloat(document.getElementById('tgtSenne').value) || 0
+  };
+  SAVED_TARGETS[activeEditMonth] = vals;
+  BRAND_TARGETS = { ...vals };
+  storage.patch({ targets: SAVED_TARGETS }); // fallback local cache
+  const note = document.getElementById('tSavedNote');
+  note.textContent = '⏳ Menyimpan ke cloud...';
+  note.style.display = 'inline';
+  const ok = await dbSaveTarget(activeEditMonth, vals);
+  note.textContent = ok ? '✓ Target tersimpan (cloud, shared)' : '⚠ Cloud gagal, tersimpan lokal saja';
+  setTimeout(() => { note.style.display = 'none'; }, 3000);
+  populateMonthDropdown();
+  renderS1();
+}
+
+function exportTargets(){
+  const blob = new Blob([JSON.stringify(SAVED_TARGETS, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'fitcorpora_targets.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+function clearAllTargets(){
+  if (!confirm('Hapus SEMUA target yang tersimpan di browser ini?\n\nIni ga bisa di-undo.')) return;
+  for (const k of Object.keys(SAVED_TARGETS)) delete SAVED_TARGETS[k];
+  SAVED_TARGETS['2026-12'] = { Scora: 700e6, Glamera: 500e6, Senne: 300e6 };
+  storage.patch({ targets: SAVED_TARGETS });
+  populateMonthDropdown();
+  loadMonthToInputs(activeEditMonth);
+  renderS1();
+}
+
+function initTargetPanel(){
+  try {
+    const sel = document.getElementById('tgtMonth');
+    if (!sel) return false;
+    if (sel._inited) return true;
+    sel._inited = true;
+    populateMonthDropdown();
+    loadMonthToInputs(activeEditMonth);
+    sel.addEventListener('change', e => loadMonthToInputs(e.target.value));
+    ['Scora','Glamera','Senne'].forEach(b => {
+      const el = document.getElementById('tgt'+b);
+      if (el) el.addEventListener('input', () => { updateTargetHint(b); updateTargetTotal(); });
+    });
+    return true;
+  } catch(e){ console.error('initTargetPanel error:', e); return false; }
+}
+// Try sync first (script is at bottom of body)
+initTargetPanel();
+// Fallback on DOMContentLoaded + window.load, in case sync failed
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTargetPanel);
+window.addEventListener('load', initTargetPanel);
+
+// ========= Utilities =========
+function detectBrand(name){
+  const n = name.toLowerCase();
+  for (const b of ALL_BRANDS) if (n.includes(b.toLowerCase())) return b;
+  return null;
+}
+function detectPlatform(name){
+  const n = name.toLowerCase();
+  if (n.includes('tiktok')) return 'TikTok';
+  if (n.includes('shopee')) return 'Shopee';
+  return 'Unknown';
+}
+function parseIDR(v){
+  if (typeof v === 'number') return v;
+  if (!v) return 0;
+  return parseFloat(String(v).replace(/[Rp,\s]/g,'')) || 0;
+}
+function parsePct(v){
+  if (typeof v === 'number') return v;
+  if (!v) return 0;
+  return parseFloat(String(v).replace('%','')) || 0;
+}
+function parseDurationMin(v){
+  if (!v) return 0;
+  const m = String(v).match(/(\d+)h\s*(\d+)m?/);
+  if (m) return parseInt(m[1])*60 + parseInt(m[2]);
+  const h = String(v).match(/(\d+)h/);
+  if (h) return parseInt(h[1])*60;
+  return 0;
+}
+// ===== Shopee CSV parsers =====
+function parseShopeeRp(s){
+  if (typeof s === 'number') return s;
+  if (!s || s === '-') return 0;
+  return parseFloat(String(s).replace(/Rp/g,'').replace(/\./g,'').replace(/,/g,'.')) || 0;
+}
+function parseShopeeNum(s){
+  if (typeof s === 'number') return s;
+  if (!s || s === '-') return 0;
+  return parseFloat(String(s).replace(/\./g,'').replace(/,/g,'.')) || 0;
+}
+function parseShopeePct(s){
+  if (!s || s === '-') return 0;
+  return parseFloat(String(s).replace('%','').replace(/\./g,'').replace(/,/g,'.')) || 0;
+}
+function parseShopeeDuration(s){
+  if (!s || s === '-') return 0;
+  const m = String(s).match(/(?:(\d+)j)?(?:(\d+)m)?(?:(\d+)d)?/);
+  if (!m) return 0;
+  return (parseInt(m[1])||0)*60 + (parseInt(m[2])||0) + (parseInt(m[3])||0)/60;
+}
+function parseShopeeDate(s){
+  const m = String(s).match(/(\d{2})-(\d{2})-(\d{4})/);
+  if (!m) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+function parseCSVLine(line){
+  const cells = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++){
+    const c = line[i];
+    if (c === '"'){ inQ = !inQ; continue; }
+    if (c === ',' && !inQ){ cells.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  cells.push(cur); return cells;
+}
+
+// ===== Helper: sum/aggregate metrics across platforms =====
+// Additive = just sum; Rates/averages = compute from underlying totals (NOT simple avg)
+const ADDITIVE_METRICS = new Set(['gmv','imp','views','items','orders','count']);
+function getM(entry, metric){
+  if (!entry) return 0;
+  const t = entry.TikTok || {};
+  const s = entry.Shopee || {};
+  if (ADDITIVE_METRICS.has(metric)) return (t[metric]||0) + (s[metric]||0);
+  const tImp = t.imp||0, sImp = s.imp||0, totImp = tImp+sImp;
+  const tV = t.views||0, sV = s.views||0, totV = tV+sV;
+  const tO = t.orders||0, sO = s.orders||0, totO = tO+sO;
+  const tG = t.gmv||0, sG = s.gmv||0, totG = tG+sG;
+  switch(metric){
+    case 'ttr':    return totImp ? (totV/totImp*100) : 0;
+    case 'avgGpm': return totImp ? (totG/totImp*1000) : 0;
+    case 'avgAov': return totO ? (totG/totO) : 0;
+    case 'avgDur': { // weight by views (viewers)
+      const tD = t.avgDur||0, sD = s.avgDur||0;
+      return totV ? ((tD*tV + sD*sV)/totV) : ((tD+sD)/((tD?1:0)+(sD?1:0) || 1));
+    }
+    default: {
+      const vals = [];
+      if (t[metric]) vals.push(t[metric]);
+      if (s[metric]) vals.push(s[metric]);
+      return vals.length ? vals.reduce((a,x)=>a+x,0)/vals.length : 0;
+    }
+  }
+}
+// Get metric for a specific platform only (or aggregate if 'all')
+function getMP(entry, metric, platform){
+  if (!entry) return 0;
+  if (!platform || platform === 'all') return getM(entry, metric);
+  const e = entry[platform];
+  if (!e) return 0;
+  if (ADDITIVE_METRICS.has(metric)) return e[metric]||0;
+  // Rate metrics per-platform: compute from that platform's totals
+  switch(metric){
+    case 'ttr':    return e.imp ? (e.views/e.imp*100) : (e.ttr||0);
+    case 'avgGpm': return e.imp ? (e.gmv/e.imp*1000) : (e.avgGpm||0);
+    case 'avgAov': return e.orders ? (e.gmv/e.orders) : (e.avgAov||0);
+    case 'avgDur': return e.avgDur||0;
+    default:       return e[metric]||0;
+  }
+}
+function hasPlatform(entry, p){ return !!(entry && entry[p]); }
+// Format duration (seconds) — under 60: "45 dtk", else: "1m 20d"
+function fmtDur(sec){
+  if (!sec || sec < 1) return '—';
+  if (sec < 60) return Math.round(sec)+' dtk';
+  const m = Math.floor(sec/60), s = Math.round(sec%60);
+  return `${m}m ${s}d`;
+}
+function fmtIDR(n){
+  if (!n) return 'Rp 0';
+  if (n >= 1e9) return 'Rp '+(n/1e9).toFixed(2)+' M';
+  if (n >= 1e6) return 'Rp '+(n/1e6).toFixed(1)+' Jt';
+  if (n >= 1e3) return 'Rp '+(n/1e3).toFixed(1)+' Rb';
+  return 'Rp '+Math.round(n).toLocaleString('id-ID');
+}
+function fmtNum(n){
+  if (!n) return '0';
+  if (n >= 1e6) return (n/1e6).toFixed(2)+' Jt';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+' Rb';
+  return Math.round(n).toLocaleString('id-ID');
+}
+function statusLine(id, ok, msg){
+  const el = document.getElementById(id);
+  const span = document.createElement('span');
+  span.className = 'line '+(ok?'ok':'err');
+  span.textContent = (ok?'✅ ':'❌ ')+msg;
+  el.appendChild(span);
+}
+
+// ========= Data stores =========
+const s1Store = {}; // { brand: { 'YYYY-MM-DD': {gmv, imp, views, ...} } }
+const s2Store = {}; // { brand: { 'YYYY-MM-DD': [ {main, sub, imp, views, gmv, ctr, ctor}, ... ] } }
+
+// ========= Tab switching =========
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.seg').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+    syncTargetVisibility();
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+});
+// Initial sync on load
+setTimeout(syncTargetVisibility, 0);
+
+// ========= Realtime clock =========
+const hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const bulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+function tick(){
+  const d = new Date();
+  document.getElementById('clock').textContent = d.toTimeString().slice(0,8);
+  document.getElementById('dateStr').textContent = `${hari[d.getDay()]}, ${d.getDate()} ${bulan[d.getMonth()]} ${d.getFullYear()}`;
+}
+tick(); setInterval(tick, 1000);
+
+// ========= SEGMENT 1: Performance Detail Parser (TikTok + Shopee) =========
+async function parseTikTokFile(f){
+  const buf = await f.arrayBuffer();
+  const wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true});
+  if (!wb.SheetNames.includes('performance_detail')) throw new Error('sheet "performance_detail" tidak ditemukan');
+  const ws = wb.Sheets['performance_detail'];
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:false});
+  const headers = rows[2] || [];
+  const required = ['Room ID','Attributed GMV','Attributed items sold','Impressions','Views','Show GPM','AOV'];
+  const missing = required.filter(h => !headers.includes(h));
+  if (missing.length) throw new Error('kolom hilang: '+missing.join(', '));
+  let dateCell = rows[0] && rows[0][0];
+  let date = dateCell instanceof Date ? dateCell.toISOString().slice(0,10) : String(dateCell).slice(0,10);
+  if (!date || date === 'undefined') throw new Error('tanggal di R1C1 kosong');
+  const idx = Object.fromEntries(headers.map((h,i)=>[h,i]));
+  const dataRows = rows.slice(3).filter(r => r[idx['Room ID']]);
+  // Detect watch-time column (seconds per view) — accept variants
+  const watchCol = ['Avg. viewing duration per view','Avg. viewing duration','Avg viewing duration per view'].find(h => headers.includes(h));
+  const ttrCol = headers.includes('Tap through rate') ? 'Tap through rate' : null;
+  let agg = { gmv:0, items:0, orders:0, imp:0, views:0, aovSum:0, gpmSum:0, watchSecSum:0, watchSecWeighted:0, ttrSum:0, count:0 };
+  for (const r of dataRows){
+    const gmv = parseIDR(r[idx['Attributed GMV']]);
+    const imp = parseInt(r[idx['Impressions']]) || 0;
+    const views = parseInt(r[idx['Views']]) || 0;
+    agg.gmv += gmv;
+    agg.items += parseInt(r[idx['Attributed items sold']]) || 0;
+    agg.orders += parseInt(r[idx['Attributed orders']]) || 0;
+    agg.imp += imp;
+    agg.views += views;
+    agg.aovSum += parseIDR(r[idx['AOV']]);
+    agg.gpmSum += parseIDR(r[idx['Show GPM']]);
+    // Watch time (seconds per view) — weighted by views for accurate aggregation
+    if (watchCol){
+      const w = parseFloat(String(r[idx[watchCol]]||'0').replace(',','.')) || 0;
+      agg.watchSecSum += w;
+      agg.watchSecWeighted += w * views;
+    }
+    // TTR from dedicated column (as percentage)
+    if (ttrCol) agg.ttrSum += parsePct(r[idx[ttrCol]]);
+    agg.count++;
+  }
+  if (!agg.count) throw new Error('tidak ada baris data valid');
+  agg.avgGpm = agg.gpmSum/agg.count;
+  // Avg watch time in SECONDS — weighted by views (fallback to simple avg if no views data)
+  agg.avgDur = agg.views ? (agg.watchSecWeighted/agg.views) : (agg.watchSecSum/agg.count);
+  agg.avgAov = agg.aovSum/agg.count;
+  // TTR: prefer column value (simple avg across sessions); fallback to views/imp
+  agg.ttr = ttrCol ? (agg.ttrSum/agg.count) : (agg.imp ? (agg.views/agg.imp*100) : 0);
+  return { date, agg };
+}
+
+async function parseShopeeFile(f){
+  const text = await f.text();
+  const lines = text.split(/\r?\n/);
+  if (lines.length < 3) throw new Error('CSV kosong atau tidak valid');
+  const headers = parseCSVLine(lines[1]);
+  const data = parseCSVLine(lines[2]);
+  const idx = {}; headers.forEach((h,i) => { idx[h.trim()] = i; });
+  const required = ['Periode Data','Penjualan(Pesanan Dibuat)','Pesanan(Pesanan Dibuat)','Produk Terjual(Pesanan Dibuat)','Penonton','Dilihat'];
+  const missing = required.filter(h => !(h in idx));
+  if (missing.length) throw new Error('kolom hilang: '+missing.join(', '));
+  const date = parseShopeeDate(data[idx['Periode Data']]);
+  if (!date) throw new Error('tanggal (Periode Data) tidak terbaca');
+  const agg = {
+    gmv: parseShopeeRp(data[idx['Penjualan(Pesanan Dibuat)']]),
+    orders: parseShopeeNum(data[idx['Pesanan(Pesanan Dibuat)']]),
+    items: parseShopeeNum(data[idx['Produk Terjual(Pesanan Dibuat)']]),
+    views: parseShopeeNum(data[idx['Penonton']]),
+    imp: parseShopeeNum(data[idx['Dilihat']]),
+    avgDur: parseShopeeDuration(data[idx['Rata-rata durasi Livestream']]),
+    avgAov: parseShopeeRp(data[idx['Nilai Penjualan per Pesanan(Pesanan Dibuat)']]),
+    avgGpm: parseShopeeRp(data[idx['Penjualan per mil(Pesanan Dibuat)']]),
+    ctr: parseShopeePct(data[idx['Persentase Klik']]),
+    count: parseInt(parseShopeeNum(data[idx['Jumlah Livestream']])) || 1
+  };
+  agg.ttr = agg.imp ? (agg.views/agg.imp*100) : 0;
+  return { date, agg };
+}
+
+async function handleS1Files(files){
+  const statusEl = document.getElementById('s1Status');
+  statusEl.innerHTML = '';
+  for (const f of files){
+    try {
+      const brand = detectBrand(f.name);
+      if (!brand){ statusLine('s1Status', false, `${f.name}: brand tidak terdeteksi di nama file`); continue; }
+      if (!MY_BRANDS.includes(brand)){ statusLine('s1Status', false, `${f.name}: brand "${brand}" di luar scope dashboard`); continue; }
+      const platform = detectPlatform(f.name);
+      if (platform === 'Unknown'){ statusLine('s1Status', false, `${f.name}: platform (TikTok/Shopee) tidak terdeteksi di nama file`); continue; }
+
+      let result;
+      if (platform === 'Shopee') result = await parseShopeeFile(f);
+      else result = await parseTikTokFile(f);
+
+      if (!s1Store[brand]) s1Store[brand] = {};
+      if (!s1Store[brand][result.date]) s1Store[brand][result.date] = {};
+      s1Store[brand][result.date][platform] = result.agg;
+      // Save to Supabase
+      const ok = await dbSavePerformance(brand, result.date, platform, result.agg);
+      statusLine('s1Status', true, `${f.name} → ${brand} / ${platform} · ${result.date} · ${result.agg.count} session · GMV ${fmtIDR(result.agg.gmv)} ${ok?'☁️ synced':'⚠ local only'}`);
+    } catch(e){
+      statusLine('s1Status', false, `${f.name}: ${e.message}`);
+    }
+  }
+  renderS1();
+}
+document.getElementById('s1File').addEventListener('change', e => { if (e.target.files.length) handleS1Files(e.target.files); });
+document.getElementById('metricBrand').addEventListener('change', renderS1);
+
+function renderS1(){
+  const brandsWithData = MY_BRANDS.filter(b => s1Store[b] && Object.keys(s1Store[b]).length);
+  if (!brandsWithData.length) return;
+
+  // Overall GMV = sum all brands all days (TikTok + Shopee)
+  let overallGmv = 0, allDates = new Set();
+  for (const b of brandsWithData){
+    for (const d of Object.keys(s1Store[b])){
+      overallGmv += getM(s1Store[b][d], 'gmv');
+      allDates.add(d);
+    }
+  }
+  // Latest date → dataYM → month-matched target
+  const sortedDates = [...allDates].sort();
+  const latestDate = sortedDates[sortedDates.length-1] || '';
+  const dataYM = latestDate ? latestDate.slice(0,7) : activeEditMonth;
+  const targetTotal = brandsWithData.reduce((a,b) => a + getTargetForMonth(b, dataYM), 0);
+  const pct = targetTotal ? (overallGmv/targetTotal*100) : 0;
+  document.getElementById('overallActual').innerHTML = `${fmtIDR(overallGmv)} <span style="color:var(--muted);font-weight:400;font-size:14px">/ ${fmtIDR(targetTotal)}</span>`;
+  document.getElementById('overallPct').textContent = pct.toFixed(1)+'%';
+  document.getElementById('overallPct').className = 'val sm '+(pct>=50?'up':'down');
+  document.getElementById('overallBar').style.width = Math.min(pct,100)+'%';
+  document.getElementById('overallSub').innerHTML = `Target bulanan: <b>${fmtIDR(targetTotal)}</b> · MTD dari ${allDates.size} hari`;
+
+  // Count total live sessions across all brands (handles stop-restart = multiple rows per day)
+  let totalSessions = 0;
+  for (const b of brandsWithData){
+    for (const d of Object.keys(s1Store[b])){
+      totalSessions += getM(s1Store[b][d], 'count');
+    }
+  }
+
+  const dailyAvg = allDates.size ? overallGmv/allDates.size : 0;
+  document.getElementById('dailyAvg').textContent = fmtIDR(dailyAvg);
+  document.getElementById('dailyDays').textContent = allDates.size;
+  const dailyNote = document.getElementById('dailyNote');
+  if (dailyNote) dailyNote.innerHTML = `dari <span id="dailyDays">${allDates.size}</span> hari · <b>${totalSessions}</b> session live total`;
+
+  // PACING & FORECAST calculation (reuse latestDate declared above)
+  const refDateStr = latestDate || new Date().toISOString().slice(0,10);
+  const dateParts = refDateStr.split('-');
+  const refYear = parseInt(dateParts[0]), refMonth = parseInt(dateParts[1])-1, refDay = parseInt(dateParts[2]);
+  const daysInMonth = new Date(refYear, refMonth+1, 0).getDate();
+  const daysElapsed = refDay;
+  const daysRemaining = daysInMonth - daysElapsed;
+
+  function pacingFor(actual, target, brandDailyAvg){
+    const expectedMtd = target * (daysElapsed/daysInMonth);
+    const gap = actual - expectedMtd;
+    const forecast = brandDailyAvg * daysInMonth;
+    const shortfall = target - forecast;
+    const neededDaily = daysRemaining > 0 ? (target - actual)/daysRemaining : 0;
+    let status, statusCls;
+    const forecastPct = target ? (forecast/target*100) : 0;
+    if (forecastPct >= 100) { status = 'On Track'; statusCls = 'on'; }
+    else if (forecastPct >= 85) { status = 'At Risk'; statusCls = 'risk'; }
+    else { status = 'Behind'; statusCls = 'behind'; }
+    if (gap > 0 && forecastPct >= 100) { status = 'Ahead'; statusCls = 'ahead'; }
+    return { expectedMtd, gap, forecast, shortfall, neededDaily, status, statusCls, forecastPct };
+  }
+
+  let pacingRows = '';
+  for (const b of MY_BRANDS){
+    if (!s1Store[b] || !Object.keys(s1Store[b]).length){
+      pacingRows += `<tr><td class="brand-name">${b}</td><td colspan="6" style="color:var(--muted);text-align:center">belum ada data</td></tr>`;
+      continue;
+    }
+    const bGmv = Object.values(s1Store[b]).reduce((a,x)=>a+getM(x,'gmv'),0);
+    const bDays = Object.keys(s1Store[b]).length;
+    const bAvg = bGmv/bDays;
+    const bTgt = getTargetForMonth(b, dataYM);
+    const p = pacingFor(bGmv, bTgt, bAvg);
+    const gapCls = p.gap >= 0 ? 'up' : 'down';
+    const gapSign = p.gap >= 0 ? '+' : '';
+    pacingRows += `<tr>
+      <td class="brand-name">${b}</td>
+      <td class="num">${fmtIDR(p.expectedMtd)}</td>
+      <td class="num">${fmtIDR(bGmv)}</td>
+      <td class="num ${gapCls}">${gapSign}${fmtIDR(p.gap)}</td>
+      <td class="num">${fmtIDR(p.forecast)} <span style="color:var(--muted);font-size:10px">(${p.forecastPct.toFixed(0)}%)</span></td>
+      <td class="num" style="color:var(--text);font-weight:600">${daysRemaining > 0 ? fmtIDR(p.neededDaily) : '—'}</td>
+      <td><span class="status-pill ${p.statusCls}">${p.status}</span></td>
+    </tr>`;
+  }
+  // Overall row
+  const overallAvg = allDates.size ? overallGmv/allDates.size : 0;
+  const pO = pacingFor(overallGmv, targetTotal, overallAvg);
+  const gapCls = pO.gap >= 0 ? 'up' : 'down';
+  const gapSign = pO.gap >= 0 ? '+' : '';
+  pacingRows += `<tr class="total">
+    <td class="brand-name">🎯 OVERALL</td>
+    <td class="num">${fmtIDR(pO.expectedMtd)}</td>
+    <td class="num">${fmtIDR(overallGmv)}</td>
+    <td class="num ${gapCls}">${gapSign}${fmtIDR(pO.gap)}</td>
+    <td class="num">${fmtIDR(pO.forecast)} <span style="color:var(--muted);font-size:10px">(${pO.forecastPct.toFixed(0)}%)</span></td>
+    <td class="num" style="color:var(--text);font-weight:700">${daysRemaining > 0 ? fmtIDR(pO.neededDaily) : '—'}</td>
+    <td><span class="status-pill ${pO.statusCls}">${pO.status}</span></td>
+  </tr>`;
+
+  document.getElementById('pacingSub').textContent = `Hari ke-${daysElapsed}/${daysInMonth} · sisa ${daysRemaining} hari · linear pace ${(daysElapsed/daysInMonth*100).toFixed(1)}%`;
+  document.getElementById('pacingContent').innerHTML = `<table class="pacing-table">
+    <thead><tr>
+      <th>Brand</th>
+      <th class="num">Expected MTD <span style="color:var(--muted);font-weight:400">(linear)</span></th>
+      <th class="num">Actual MTD</th>
+      <th class="num">Gap</th>
+      <th class="num">Forecast EOM</th>
+      <th class="num">Needed/Day</th>
+      <th>Status</th>
+    </tr></thead>
+    <tbody>${pacingRows}</tbody>
+  </table>`;
+
+  // Update insight with pacing intel
+  let insightMsg = `<b>Pacing summary (hari ke-${daysElapsed}/${daysInMonth}):</b> Overall actual <b>${fmtIDR(overallGmv)}</b> vs expected <b>${fmtIDR(pO.expectedMtd)}</b> — gap <b class="${pO.gap>=0?'up':'down'}">${pO.gap>=0?'+':''}${fmtIDR(pO.gap)}</b>. `;
+  if (pO.forecastPct >= 100){
+    insightMsg += `✅ Forecast EOM <b>${fmtIDR(pO.forecast)}</b> (${pO.forecastPct.toFixed(0)}% dari target) — on track achieve target bulanan.`;
+  } else if (pO.forecastPct >= 85){
+    insightMsg += `⚠️ Forecast EOM <b>${fmtIDR(pO.forecast)}</b> (${pO.forecastPct.toFixed(0)}%) — berisiko missed target, perlu push daily <b>${fmtIDR(pO.neededDaily)}</b> untuk sisa ${daysRemaining} hari.`;
+  } else {
+    insightMsg += `❌ Forecast EOM <b>${fmtIDR(pO.forecast)}</b> (${pO.forecastPct.toFixed(0)}%) — jauh dari target, butuh daily <b>${fmtIDR(pO.neededDaily)}</b> (current avg ${fmtIDR(overallAvg)}, perlu naik <b>${((pO.neededDaily/overallAvg-1)*100).toFixed(0)}%</b>).`;
+  }
+  document.getElementById('s1Insight').innerHTML = insightMsg;
+
+  // Trigger trend chart + analysis + weekly + platform re-render since data changed
+  renderTrendChart();
+  renderAnalysis();
+  if (typeof renderWeeklyTable === 'function') renderWeeklyTable();
+  renderPlatformContribution(dataYM);
+
+  document.getElementById('dataDate').textContent = latestDate || '—';
+  document.getElementById('dataBrands').textContent = brandsWithData.join(' · ')+' loaded';
+
+  // Per-brand rows
+  const brandContainer = document.getElementById('brandRows');
+  brandContainer.innerHTML = MY_BRANDS.map(b => {
+    if (!s1Store[b] || !Object.keys(s1Store[b]).length){
+      return `<div class="brand-row"><div class="name">${b}</div><div class="nums" style="color:var(--muted)">belum ada data</div><div style="flex:2"><div class="bar"><span style="width:0%"></span></div></div><div class="pct flat">0%</div></div>`;
+    }
+    const gmv = Object.values(s1Store[b]).reduce((a,x)=>a+getM(x,'gmv'),0);
+    const tgt = getTargetForMonth(b, dataYM);
+    const p = tgt ? (gmv/tgt*100) : 0;
+    const cls = p>=55 ? '' : p>=40 ? 'warn' : 'bad';
+    const pcls = p>=55 ? 'up' : p>=40 ? 'flat' : 'down';
+    return `<div class="brand-row"><div class="name">${b}</div><div class="nums">Actual <b>${fmtIDR(gmv)}</b> / Target <b>${fmtIDR(tgt)}</b></div><div style="flex:2"><div class="bar ${cls}"><span style="width:${Math.min(p,100)}%"></span></div></div><div class="pct ${pcls}">${p.toFixed(1)}%</div></div>`;
+  }).join('');
+
+  // Metric cards (selected brand or all = weighted aggregation)
+  const sel = document.getElementById('metricBrand').value;
+  let targetBrands = sel === 'all' ? brandsWithData : [sel].filter(b => brandsWithData.includes(b));
+  if (!targetBrands.length) return;
+  // Collect underlying totals (not pre-averaged) for accurate derived metrics
+  let m = { imp:0, views:0, gmv:0, orders:0, items:0, watchWeighted:0, viewsForWatch:0 };
+  for (const b of targetBrands){
+    const dates = Object.keys(s1Store[b]).sort();
+    const latest = s1Store[b][dates[dates.length-1]];
+    m.imp += getM(latest, 'imp');
+    m.views += getM(latest, 'views');
+    m.gmv += getM(latest, 'gmv');
+    m.orders += getM(latest, 'orders');
+    m.items += getM(latest, 'items');
+    // Watch time: weight by views across both platforms within this brand
+    const t = latest.TikTok || {}, s = latest.Shopee || {};
+    m.watchWeighted += (t.avgDur||0)*(t.views||0) + (s.avgDur||0)*(s.views||0);
+    m.viewsForWatch += (t.views||0) + (s.views||0);
+  }
+  document.getElementById('m_imp').textContent = fmtNum(m.imp);
+  document.getElementById('m_imp_sub').textContent = targetBrands.join(' + ')+' · latest';
+  document.getElementById('m_view').textContent = fmtNum(m.views);
+  document.getElementById('m_view_sub').textContent = targetBrands.join(' + ')+' · latest';
+  document.getElementById('m_ttr').textContent = m.imp ? (m.views/m.imp*100).toFixed(2)+'%' : '—';
+  document.getElementById('m_gpm').textContent = m.imp ? fmtIDR(m.gmv/m.imp*1000) : '—';
+  document.getElementById('m_dur').textContent = m.viewsForWatch ? fmtDur(m.watchWeighted/m.viewsForWatch) : '—';
+  document.getElementById('m_aov').textContent = m.orders ? fmtIDR(m.gmv/m.orders) : '—';
+}
+
+// ========= SEGMENT 2: Traffic Sources Parser =========
+async function handleS2Files(files){
+  const statusEl = document.getElementById('s2Status');
+  statusEl.innerHTML = '';
+  for (const f of files){
+    try {
+      const brand = detectBrand(f.name);
+      if (!brand){ statusLine('s2Status', false, `${f.name}: brand tidak terdeteksi`); continue; }
+      if (!MY_BRANDS.includes(brand)){ statusLine('s2Status', false, `${f.name}: brand "${brand}" di luar scope`); continue; }
+
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true});
+      if (!wb.SheetNames.includes('traffic_source_detail')){
+        statusLine('s2Status', false, `${f.name}: sheet "traffic_source_detail" tidak ditemukan`); continue;
+      }
+      const ws = wb.Sheets['traffic_source_detail'];
+      const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:false});
+      const headers = rows[2] || [];
+      const required = ['Main Source','Impressions','Views','Attributed GMV','CTR','CTOR'];
+      const missing = required.filter(h => !headers.includes(h));
+      if (missing.length){
+        statusLine('s2Status', false, `${f.name}: kolom hilang: ${missing.join(', ')}`); continue;
+      }
+      let dateCell = rows[0] && rows[0][0];
+      let date = dateCell instanceof Date ? dateCell.toISOString().slice(0,10) : String(dateCell).slice(0,10);
+      if (!date){ statusLine('s2Status', false, `${f.name}: tanggal kosong`); continue; }
+
+      const idx = Object.fromEntries(headers.map((h,i)=>[h,i]));
+      const dataRows = rows.slice(3).filter(r => r[idx['Main Source']]);
+      const parsed = dataRows.map(r => ({
+        main: r[idx['Main Source']],
+        sub: r[idx['Sub Source']] || '',
+        imp: parseInt(r[idx['Impressions']]) || 0,
+        views: parseInt(r[idx['Views']]) || 0,
+        gmv: parseIDR(r[idx['Attributed GMV']]),
+        ttr: parsePct(r[idx['Tap through rate']]),
+        gpm: parseIDR(r[idx['Show GPM']]),
+        ctr: parsePct(r[idx['CTR']]),
+        ctor: parsePct(r[idx['CTOR']])
+      }));
+      if (!s2Store[brand]) s2Store[brand] = {};
+      s2Store[brand][date] = parsed;
+      const totalGmv = parsed.reduce((a,x)=>a+x.gmv,0);
+      const ok = await dbSaveTrafficSources(brand, date, parsed);
+      statusLine('s2Status', true, `${f.name} → ${brand} · ${date} · ${parsed.length} sources · GMV ${fmtIDR(totalGmv)} ${ok?'☁️ synced':'⚠ local only'}`);
+    } catch(e){ statusLine('s2Status', false, `${f.name}: ${e.message}`); }
+  }
+  renderS2();
+}
+document.getElementById('s2File').addEventListener('change', e => { if (e.target.files.length) handleS2Files(e.target.files); });
+document.getElementById('s2Brand').addEventListener('change', renderS2);
+
+// ========= Trend chart (SVG line chart) =========
+const METRIC_META = {
+  gmv:   { label:'GMV',          fmt: v => fmtIDR(v) },
+  imp:   { label:'Impressions',  fmt: v => fmtNum(v) },
+  views: { label:'Views',        fmt: v => fmtNum(v) },
+  ttr:   { label:'Tap-Through Rate', fmt: v => v.toFixed(2)+'%' },
+  gpm:   { label:'Show GPM',     fmt: v => fmtIDR(v) },
+  dur:   { label:'Avg Watch Time', fmt: v => fmtDur(v) },
+  items: { label:'Items Sold',   fmt: v => fmtNum(v) },
+  aov:   { label:'AOV',          fmt: v => fmtIDR(v) }
+};
+const BRAND_COLORS = { Scora:'#0891b2', Glamera:'#9333ea', Senne:'#059669' };
+function getMetricValue(d, metric, platform){
+  if (!d) return null;
+  const p = platform || 'all';
+  switch(metric){
+    case 'gmv': return getMP(d, 'gmv', p);
+    case 'imp': return getMP(d, 'imp', p);
+    case 'views': return getMP(d, 'views', p);
+    case 'ttr': return getMP(d, 'ttr', p);
+    case 'gpm': return getMP(d, 'avgGpm', p);
+    case 'dur': return getMP(d, 'avgDur', p);
+    case 'items': return getMP(d, 'items', p);
+    case 'aov': return getMP(d, 'avgAov', p);
+  }
+}
+const hiddenBrands = new Set();
+function toggleBrandSeries(b){
+  if (hiddenBrands.has(b)) hiddenBrands.delete(b); else hiddenBrands.add(b);
+  renderTrendChart();
+}
+function renderTrendChart(){
+  const metric = document.getElementById('trendMetric').value;
+  const platformEl = document.getElementById('trendPlatform');
+  const platform = platformEl ? platformEl.value : 'all';
+  const container = document.getElementById('trendChart');
+  const legendEl = document.getElementById('trendLegend');
+  // When filtering to a specific platform, only show brands that have data for that platform
+  const brands = MY_BRANDS.filter(b => {
+    if (!s1Store[b] || !Object.keys(s1Store[b]).length) return false;
+    if (platform === 'all') return true;
+    return Object.values(s1Store[b]).some(d => d[platform]);
+  });
+  if (!brands.length){
+    container.innerHTML = `<div class="empty-state" style="margin:0;padding:30px"><b>Belum ada data trend</b>Upload file performance minimal 2 hari untuk lihat trend grafik</div>`;
+    legendEl.innerHTML = '';
+    return;
+  }
+  const allDatesSet = new Set();
+  for (const b of brands) for (const d of Object.keys(s1Store[b])) allDatesSet.add(d);
+  const dates = [...allDatesSet].sort();
+  if (dates.length < 2){
+    container.innerHTML = `<div class="empty-state" style="margin:0;padding:30px"><b>Perlu minimal 2 hari data</b>Upload 2+ file tanggal berbeda untuk lihat trend</div>`;
+    // Still show legend so user can toggle for next data
+    legendEl.innerHTML = brands.map(b => `<div class="item ${hiddenBrands.has(b)?'off':''}" onclick="toggleBrandSeries('${b}')"><div class="swatch" style="background:${BRAND_COLORS[b]}"></div>${b}</div>`).join('');
+    return;
+  }
+
+  const visibleBrands = brands.filter(b => !hiddenBrands.has(b));
+  // Build series per brand (only visible) — filtered by platform
+  const series = {};
+  let maxV = 0;
+  for (const b of visibleBrands){
+    series[b] = dates.map(d => getMetricValue(s1Store[b][d], metric, platform));
+    for (const v of series[b]) if (v != null && v > maxV) maxV = v;
+  }
+  if (!maxV) maxV = 1;
+  const yMax = maxV * 1.15;
+
+  // SVG dimensions
+  const W = 900, H = 260, pad = { top:20, right:20, bottom:36, left:70 };
+  const chartW = W - pad.left - pad.right;
+  const chartH = H - pad.top - pad.bottom;
+  const xStep = dates.length > 1 ? chartW / (dates.length - 1) : chartW;
+  const yFor = v => pad.top + chartH - (v/yMax)*chartH;
+  const xFor = i => pad.left + i*xStep;
+
+  let svg = `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  // Y gridlines (5 ticks)
+  for (let t = 0; t <= 4; t++){
+    const yVal = yMax * t/4;
+    const y = yFor(yVal);
+    svg += `<line class="grid-line" x1="${pad.left}" y1="${y}" x2="${W-pad.right}" y2="${y}"/>`;
+    svg += `<text class="axis-text" x="${pad.left-6}" y="${y+3}" text-anchor="end">${METRIC_META[metric].fmt(yVal)}</text>`;
+  }
+  // X labels
+  for (let i = 0; i < dates.length; i++){
+    const x = xFor(i);
+    const parts = dates[i].split('-');
+    const label = `${parts[2]}/${parts[1]}`;
+    svg += `<text class="axis-text" x="${x}" y="${H-pad.bottom+16}" text-anchor="middle">${label}</text>`;
+  }
+  // Series lines (only visible brands)
+  for (const b of visibleBrands){
+    const pts = series[b].map((v,i) => v == null ? null : [xFor(i), yFor(v)]).filter(p => p);
+    if (!pts.length) continue;
+    const d = pts.map((p,i) => (i===0?'M':'L')+p[0]+','+p[1]).join(' ');
+    svg += `<path class="series-line" d="${d}" stroke="${BRAND_COLORS[b]}"/>`;
+    for (const p of pts) svg += `<circle class="series-dot" cx="${p[0]}" cy="${p[1]}" r="4" fill="${BRAND_COLORS[b]}"/>`;
+  }
+  svg += '</svg>';
+  container.innerHTML = svg;
+  // Legend shows ALL brands (clickable), hidden ones dimmed
+  legendEl.innerHTML = brands.map(b => `<div class="item ${hiddenBrands.has(b)?'off':''}" onclick="toggleBrandSeries('${b}')"><div class="swatch" style="background:${BRAND_COLORS[b]}"></div>${b}</div>`).join('');
+}
+
+// ========= Platform Contribution (TikTok vs Shopee) donuts =========
+function renderPlatformContribution(ym){
+  const container = document.getElementById('platformContent');
+  if (!container) return;
+  const anyBrandHas = MY_BRANDS.some(b => s1Store[b] && Object.keys(s1Store[b]).some(d => d.startsWith(ym)));
+  if (!anyBrandHas){
+    container.innerHTML = `<div class="empty-state" style="padding:20px;margin:0"><b>Belum bisa hitung platform split</b>Upload data TikTok dan/atau Shopee per brand</div>`;
+    return;
+  }
+  const PLAT_COLORS = { TikTok: '#000000', Shopee: '#ee4d2d' };
+  const donuts = MY_BRANDS.map(b => {
+    let tikGmv = 0, shpGmv = 0;
+    const store = s1Store[b] || {};
+    for (const d of Object.keys(store)){
+      if (!d.startsWith(ym)) continue;
+      tikGmv += store[d]?.TikTok?.gmv || 0;
+      shpGmv += store[d]?.Shopee?.gmv || 0;
+    }
+    const total = tikGmv + shpGmv;
+    const tikPct = total ? (tikGmv/total*100) : 0;
+    const shpPct = total ? (shpGmv/total*100) : 0;
+    const r = 42, cx = 60, cy = 60, strokeW = 14;
+    const circ = 2 * Math.PI * r;
+    let svg = `<svg viewBox="0 0 120 120" style="width:140px;height:140px">`;
+    if (total === 0){
+      svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${strokeW}"/>`;
+    } else {
+      const tikLen = (tikPct/100) * circ;
+      svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${PLAT_COLORS.Shopee}" stroke-width="${strokeW}"/>`;
+      svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${PLAT_COLORS.TikTok}" stroke-width="${strokeW}" stroke-dasharray="${tikLen} ${circ}" transform="rotate(-90 ${cx} ${cy})"/>`;
+    }
+    svg += `<text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="10" fill="var(--muted)" font-weight="600">${b}</text>`;
+    svg += `<text x="${cx}" y="${cy+12}" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="700">${total ? fmtIDR(total) : '—'}</text>`;
+    svg += `</svg>`;
+    let subRows = '';
+    if (total === 0){
+      subRows = '<div style="color:var(--muted);font-size:11px;text-align:center;font-style:italic">Belum ada data</div>';
+    } else {
+      subRows = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-top:2px">
+          <span style="color:var(--text)"><span style="display:inline-block;width:10px;height:10px;background:${PLAT_COLORS.TikTok};border-radius:2px;margin-right:6px;vertical-align:middle"></span>TikTok</span>
+          <span style="font-weight:600;font-variant-numeric:tabular-nums">${fmtIDR(tikGmv)} · ${tikPct.toFixed(0)}%</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-top:4px">
+          <span style="color:var(--text)"><span style="display:inline-block;width:10px;height:10px;background:${PLAT_COLORS.Shopee};border-radius:2px;margin-right:6px;vertical-align:middle"></span>Shopee</span>
+          <span style="font-weight:600;font-variant-numeric:tabular-nums">${fmtIDR(shpGmv)} · ${shpPct.toFixed(0)}%</span>
+        </div>`;
+      if (tikGmv === 0) subRows += `<div style="margin-top:6px;font-size:10px;color:var(--warn);text-align:center">⚠ TikTok data belum ada</div>`;
+      if (shpGmv === 0) subRows += `<div style="margin-top:6px;font-size:10px;color:var(--warn);text-align:center">⚠ Shopee data belum ada</div>`;
+    }
+    return `<div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center">
+      <div style="display:flex;justify-content:center">${svg}</div>
+      <div style="margin-top:8px">${subRows}</div>
+    </div>`;
+  }).join('');
+  container.innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">${donuts}</div>
+    <div style="margin-top:10px;font-size:11px;color:var(--muted);text-align:center">Donut = kontribusi GMV per platform untuk bulan ${ym}. Kalau salah satu platform full 100% = platform lainnya belum ada data (bukan betul² 0 sales).</div>`;
+}
+
+// ========= Weekly Comparison Table =========
+function getWeekBuckets(ym){
+  const [y,m] = ym.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  return [
+    {label:'1-7', start:1, end:7},
+    {label:'8-14', start:8, end:14},
+    {label:'15-21', start:15, end:21},
+    {label:`22-${daysInMonth}`, start:22, end:daysInMonth}
+  ];
+}
+function fmtID(n, dec){
+  if (n == null || isNaN(n)) return '—';
+  return n.toLocaleString('id-ID', {minimumFractionDigits:dec||0, maximumFractionDigits:dec||0});
+}
+function populateWeeklyMonthDropdown(){
+  const sel = document.getElementById('weeklyMonth'); if (!sel) return;
+  const now = new Date();
+  const options = [];
+  for (let offset = -11; offset <= 0; offset++){
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = `${MONTH_NAMES_FULL[d.getMonth()]} ${d.getFullYear()}`;
+    options.push(`<option value="${ym}"${offset===0?' selected':''}>${label}</option>`);
+  }
+  sel.innerHTML = options.join('');
+}
+function renderWeeklyTable(){
+  const container = document.getElementById('weeklyContent'); if (!container) return;
+  const ymSel = document.getElementById('weeklyMonth');
+  const brandSel = document.getElementById('weeklyBrand');
+  if (!ymSel || !brandSel) return;
+  const ym = ymSel.value;
+  const brandFilter = brandSel.value;
+  const activeBrands = brandFilter === 'all' ? MY_BRANDS : [brandFilter];
+  const brandsWithData = activeBrands.filter(b => s1Store[b] && Object.keys(s1Store[b]).some(d => d.startsWith(ym)));
+  if (!brandsWithData.length){
+    container.innerHTML = `<div class="empty-state" style="margin:0;padding:30px"><b>Belum ada data untuk ${ym}</b>Upload data performance bulan tersebut untuk lihat comparison mingguan</div>`;
+    return;
+  }
+  const [y,m] = ym.split('-').map(Number);
+  const buckets = getWeekBuckets(ym);
+
+  // For each bucket, aggregate metrics from s1Store (and s2Store for CTR/CTOR)
+  const bucketData = buckets.map(bk => {
+    let agg = { views:0, gmv:0, items:0, durSum:0, durN:0, gpmSum:0, gpmN:0, ctrSum:0, ctrN:0, ctorSum:0, ctorN:0, impForCtr:0, hasData:false };
+    for (const brand of activeBrands){
+      const store = s1Store[brand] || {};
+      for (const d of Object.keys(store)){
+        const [yy,mm,dd] = d.split('-').map(Number);
+        if (yy !== y || mm !== m) continue;
+        if (dd < bk.start || dd > bk.end) continue;
+        const r = store[d];
+        agg.hasData = true;
+        agg.views += getM(r, 'views');
+        agg.gmv += getM(r, 'gmv');
+        agg.items += getM(r, 'items');
+        const mDur = getM(r,'avgDur'); if (mDur){ agg.durSum += mDur; agg.durN++; }
+        const mGpm = getM(r,'avgGpm'); if (mGpm){ agg.gpmSum += mGpm; agg.gpmN++; }
+      }
+      // CTR/CTOR from s2Store if available (weighted by impression)
+      const s2 = s2Store[brand] || {};
+      for (const d of Object.keys(s2)){
+        const [yy,mm,dd] = d.split('-').map(Number);
+        if (yy !== y || mm !== m) continue;
+        if (dd < bk.start || dd > bk.end) continue;
+        for (const row of s2[d]){
+          if (row.imp && row.ctr){ agg.ctrSum += row.ctr * row.imp; agg.impForCtr += row.imp; agg.ctrN++; }
+          if (row.ctor){ agg.ctorSum += row.ctor; agg.ctorN++; }
+        }
+      }
+    }
+    agg.avgDur = agg.durN ? agg.durSum/agg.durN : null;
+    agg.avgGpm = agg.gpmN ? agg.gpmSum/agg.gpmN : null;
+    agg.avgCtr = agg.impForCtr ? agg.ctrSum/agg.impForCtr : null;
+    agg.avgCtor = agg.ctorN ? agg.ctorSum/agg.ctorN : null;
+    return agg;
+  });
+
+  // Render table
+  const monthLabel = `${MONTH_NAMES_FULL[m-1]} ${y}`;
+  const brandLabel = brandFilter === 'all' ? 'All Brands' : brandFilter;
+  const col = v => v==null ? '<td class="empty">—</td>' : `<td>${v}</td>`;
+  let html = `<table class="weekly-table">
+    <thead>
+      <tr><th></th><th class="month-head" colspan="${buckets.length}">${monthLabel} · ${brandLabel}</th></tr>
+      <tr><th>Period</th>${buckets.map(b=>`<th>${b.label} Des</th>`).join('')}</tr>
+    </thead>
+    <tbody>
+      <tr><td>Views</td>${bucketData.map(a=>col(a.hasData?fmtID(a.views,2):null)).join('')}</tr>
+      <tr><td>GMV</td>${bucketData.map(a=>col(a.hasData?'Rp '+fmtID(a.gmv,2):null)).join('')}</tr>
+      <tr><td>AVD</td>${bucketData.map(a=>col(a.avgDur!=null?fmtID(a.avgDur,0):null)).join('')}</tr>
+      <tr><td>Item Sold</td>${bucketData.map(a=>col(a.hasData?fmtID(a.items,0):null)).join('')}</tr>
+      <tr><td>GPM</td>${bucketData.map(a=>col(a.avgGpm!=null?fmtID(a.avgGpm,2):null)).join('')}</tr>
+      <tr><td>CTR</td>${bucketData.map(a=>col(a.avgCtr!=null?a.avgCtr.toFixed(2)+'%':null)).join('')}</tr>
+      <tr><td>CTOR</td>${bucketData.map(a=>col(a.avgCtor!=null?a.avgCtor.toFixed(2)+'%':null)).join('')}</tr>
+    </tbody>
+  </table>`;
+  html += `<div style="margin-top:10px;font-size:11px;color:var(--muted);text-align:center">CTR & CTOR dihitung dari data traffic source (Segment 02) — kalau belum upload, kolomnya —</div>`;
+  container.innerHTML = html;
+}
+// Init + bind
+function initWeekly(){
+  const monthSel = document.getElementById('weeklyMonth');
+  if (monthSel && !monthSel._inited){
+    monthSel._inited = true;
+    populateWeeklyMonthDropdown();
+    monthSel.addEventListener('change', renderWeeklyTable);
+    document.getElementById('weeklyBrand').addEventListener('change', renderWeeklyTable);
+    renderWeeklyTable();
+  }
+}
+initWeekly();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initWeekly);
+window.addEventListener('load', initWeekly);
+document.addEventListener('DOMContentLoaded', () => {
+  const el = document.getElementById('trendMetric');
+  if (el) el.addEventListener('change', renderTrendChart);
+});
+// If DOMContentLoaded already fired
+setTimeout(() => {
+  const el = document.getElementById('trendMetric');
+  if (el && !el._bound){ el._bound = true; el.addEventListener('change', renderTrendChart); }
+  const pl = document.getElementById('trendPlatform');
+  if (pl && !pl._bound){ pl._bound = true; pl.addEventListener('change', renderTrendChart); }
+}, 0);
+document.addEventListener('DOMContentLoaded', () => {
+  const pl = document.getElementById('trendPlatform');
+  if (pl && !pl._bound){ pl._bound = true; pl.addEventListener('change', renderTrendChart); }
+});
+
+// ========= Analysis engine =========
+function renderAnalysis(){
+  const container = document.getElementById('analysisContent');
+  if (!container) return;
+  const s1brands = MY_BRANDS.filter(b => s1Store[b] && Object.keys(s1Store[b]).length);
+  const s2brands = MY_BRANDS.filter(b => s2Store[b] && Object.keys(s2Store[b]).length);
+
+  if (!s1brands.length && !s2brands.length){
+    container.innerHTML = `<div class="empty-state"><b>Belum bisa analisa</b>Upload data di Segment 01 & 02 dulu, analisa otomatis muncul di sini.</div>`;
+    return;
+  }
+
+  const cards = [];
+
+  // === Card 1: Brand Winner & Cross-Brand Learning ===
+  if (s1brands.length >= 2){
+    const brandStats = s1brands.map(b => {
+      const days = Object.values(s1Store[b]);
+      const gmv = days.reduce((a,x)=>a+getM(x,'gmv'),0);
+      const avgGpm = days.reduce((a,x)=>a+getM(x,'avgGpm'),0)/days.length;
+      const avgDur = days.reduce((a,x)=>a+getM(x,'avgDur'),0)/days.length;
+      const avgTtr = days.reduce((a,x)=>a+getM(x,'ttr'),0)/days.length;
+      const tgt = BRAND_TARGETS[b] || 0;
+      const achv = tgt ? (gmv/tgt*100) : 0;
+      return { brand:b, gmv, avgGpm, avgDur, avgTtr, achv };
+    }).sort((a,b) => b.achv - a.achv);
+
+    const winner = brandStats[0], loser = brandStats[brandStats.length-1];
+    const gap = winner.achv - loser.achv;
+    let learnings = [];
+    if (winner.avgGpm > loser.avgGpm * 1.15) learnings.push(`<b>${winner.brand}</b> punya GPM ${fmtIDR(winner.avgGpm)} vs <b>${loser.brand}</b> ${fmtIDR(loser.avgGpm)} — ada ${((winner.avgGpm/loser.avgGpm-1)*100).toFixed(0)}% gap. Analisa struktur voucher/bundle ${winner.brand}, adopt ke ${loser.brand}.`);
+    if (winner.avgTtr > loser.avgTtr * 1.15) learnings.push(`<b>${winner.brand}</b> Tap-Through Rate ${winner.avgTtr.toFixed(2)}% vs <b>${loser.brand}</b> ${loser.avgTtr.toFixed(2)}% — hook thumbnail/opening 3 detik ${winner.brand} lebih kuat. Bedah konten pembuka mereka.`);
+    if (winner.avgDur > loser.avgDur * 1.15) learnings.push(`<b>${winner.brand}</b> avg duration ${Math.round(winner.avgDur)}mnt vs <b>${loser.brand}</b> ${Math.round(loser.avgDur)}mnt — viewer retention lebih tinggi. Review rundown & flow mereka.`);
+    if (!learnings.length) learnings.push(`Semua brand performa mirip di metrik utama — perbedaan achievement ${gap.toFixed(1)}pp lebih ke faktor campaign/traffic, bukan execution.`);
+
+    cards.push({
+      icon: '🏆',
+      title: 'Brand Winner & Cross-Brand Learning',
+      body: `<b>${winner.brand}</b> leading di <b>${winner.achv.toFixed(1)}%</b> target achievement · <b>${loser.brand}</b> trailing di <b>${loser.achv.toFixed(1)}%</b>${gap > 10 ? ' <span class="a-tag high">GAP BESAR</span>' : gap > 5 ? ' <span class="a-tag mid">GAP SEDANG</span>' : ' <span class="a-tag low">GAP KECIL</span>'}<br><br><b>Yang bisa diadopt ${loser.brand}:</b><ul>${learnings.map(l => '<li>'+l+'</li>').join('')}</ul>`
+    });
+  }
+
+  // === Card 2: Traffic Source — Mana yang perlu di-improve ===
+  if (s2brands.length){
+    const items = [];
+    for (const b of s2brands){
+      const dates = Object.keys(s2Store[b]).sort();
+      const latest = s2Store[b][dates[dates.length-1]];
+      const totalImp = latest.reduce((a,x)=>a+x.imp,0);
+      const totalGmv = latest.reduce((a,x)=>a+x.gmv,0);
+      const grouped = {};
+      for (const r of latest){
+        if (!grouped[r.main]) grouped[r.main] = { imp:0, gmv:0, ctr:0, ctor:0, n:0 };
+        grouped[r.main].imp += r.imp; grouped[r.main].gmv += r.gmv;
+        grouped[r.main].ctr += r.ctr; grouped[r.main].ctor += r.ctor; grouped[r.main].n++;
+      }
+      const sources = Object.entries(grouped).map(([m,v]) => ({
+        main:m, imp:v.imp, gmv:v.gmv,
+        impShare: totalImp?(v.imp/totalImp*100):0,
+        gmvShare: totalGmv?(v.gmv/totalGmv*100):0,
+        avgCtr: v.ctr/v.n, avgCtor: v.ctor/v.n
+      }));
+      // Find: top GMV source, worst CTR among top-3 imp sources
+      const topImp = sources.slice().sort((a,b)=>b.imp-a.imp).slice(0,3);
+      const topGmv = sources.slice().sort((a,b)=>b.gmv-a.gmv)[0];
+      const worstCtr = topImp.slice().sort((a,b)=>a.avgCtr-b.avgCtr)[0];
+      const underperform = topImp.filter(s => (s.gmvShare < s.impShare*0.6) && s.impShare > 15);
+      let msg = `<b>${b}:</b> Top GMV dari <b>${topGmv.main}</b> (${topGmv.gmvShare.toFixed(0)}% kontribusi). `;
+      if (worstCtr.avgCtr < 3) msg += `⚠️ <b>${worstCtr.main}</b> dapat banyak impression tapi CTR cuma ${worstCtr.avgCtr.toFixed(2)}% — konten thumbnail/preview lemah di source ini. `;
+      if (underperform.length) msg += `📍 <b>${underperform[0].main}</b> under-converting: ${underperform[0].impShare.toFixed(0)}% impression share tapi cuma ${underperform[0].gmvShare.toFixed(0)}% GMV share.`;
+      items.push(msg);
+    }
+    cards.push({
+      icon: '🚦',
+      title: 'Traffic Source — Yang Perlu di-Improve',
+      body: `<ul>${items.map(i => '<li>'+i+'</li>').join('')}</ul><div style="margin-top:8px;padding:8px;background:var(--accent-bg);border-radius:4px;font-size:11px"><b>Rule of thumb:</b> Source dengan impression share tinggi tapi GMV share rendah = masalah di konversi (bukan reach). Fix di CTA, offer, atau product mix.</div>`
+    });
+  }
+
+  // === Card 3: Product Winners Cross-Platform ===
+  const ttk = typeof topData !== 'undefined' ? topData.all.ttk : null;
+  const sp = typeof topData !== 'undefined' ? topData.all.sp : null;
+  if (ttk && sp){
+    const ttkMap = Object.fromEntries(ttk.map((r,i)=>[r[0],i+1]));
+    const spMap = Object.fromEntries(sp.map((r,i)=>[r[0],i+1]));
+    const divergent = [];
+    for (const r of ttk){
+      const pname = r[0];
+      if (spMap[pname]){
+        const diff = spMap[pname] - ttkMap[pname];
+        if (Math.abs(diff) >= 3) divergent.push({name:pname, ttk:ttkMap[pname], sp:spMap[pname], diff});
+      }
+    }
+    const onlyTtk = ttk.slice(0,5).filter(r => !spMap[r[0]]).map(r => r[0]);
+    const onlySp = sp.slice(0,5).filter(r => !ttkMap[r[0]]).map(r => r[0]);
+    let body = `<b>🥇 Juara di kedua platform:</b> <b>${ttk[0][0]}</b> (TikTok #1), <b>${sp[0][0]}</b> (Shopee #1)<br><br>`;
+    if (divergent.length) body += `<b>Beda rank besar — beda audience:</b><ul>${divergent.slice(0,3).map(d => `<li><b>${d.name}</b> — TikTok #${d.ttk} vs Shopee #${d.sp} (selisih ${Math.abs(d.diff)} rank) — ${d.ttk < d.sp ? 'cocok push di TikTok, review listing/pricing di Shopee' : 'kuat di Shopee, push ulang di TikTok dengan konten discovery'}</li>`).join('')}</ul>`;
+    if (onlyTtk.length) body += `<br><b>Top TikTok, absen di Top Shopee:</b> ${onlyTtk.slice(0,3).join(', ')} — coba buat flash sale di Shopee untuk test demand.`;
+    if (onlySp.length) body += `<br><b>Top Shopee, absen di Top TikTok:</b> ${onlySp.slice(0,3).join(', ')} — buat konten discovery TikTok untuk expand reach.`;
+    cards.push({ icon:'🎯', title:'Product Winners & Cross-Platform Gap', body });
+  }
+
+  // === Card 4: Priority Action Items ===
+  const actions = [];
+  if (s1brands.length){
+    const weakestBrand = s1brands.map(b => {
+      const gmv = Object.values(s1Store[b]).reduce((a,x)=>a+getM(x,'gmv'),0);
+      const tgt = BRAND_TARGETS[b] || 0;
+      return { brand:b, pct: tgt?gmv/tgt:0 };
+    }).sort((a,b)=>a.pct-b.pct)[0];
+    actions.push(`<b>${weakestBrand.brand}</b> paling tertinggal (${(weakestBrand.pct*100).toFixed(1)}% target) — prioritas push campaign/KOL slot minggu ini. <span class="a-tag high">HIGH</span>`);
+  }
+  if (s2brands.length){
+    actions.push(`Review 3 traffic source dengan CTR terendah per brand, bedah thumbnail & opening hook konten. <span class="a-tag mid">MID</span>`);
+  }
+  if (ttk && sp){
+    actions.push(`Bundle top 3 TikTok products untuk dorong AOV & consolidate winner. <span class="a-tag mid">MID</span>`);
+  }
+  actions.push(`Weekly review cross-brand: identifikasi 1 winning behavior dari top brand untuk di-replicate di brand lain. <span class="a-tag low">ONGOING</span>`);
+
+  cards.push({
+    icon: '✅',
+    title: 'Priority Action Items',
+    body: `<ul>${actions.map(a => '<li>'+a+'</li>').join('')}</ul>`
+  });
+
+  container.innerHTML = `<div class="analysis-grid">${cards.map(c => `<div class="analysis-card"><div class="a-head"><span class="a-icon">${c.icon}</span>${c.title}</div><div class="a-body">${c.body}</div></div>`).join('')}</div>`;
+}
+
+// Re-render analysis when s2 updates too
+const _origRenderS2 = typeof renderS2 === 'function' ? renderS2 : null;
+
+function renderS2(){
+  const brand = document.getElementById('s2Brand').value;
+  const container = document.getElementById('s2Content');
+  if (!s2Store[brand] || !Object.keys(s2Store[brand]).length){
+    container.innerHTML = `<div class="empty-state"><b>Belum ada data traffic untuk ${brand}</b>Upload file traffic brand untuk lihat sumber traffic Live Streaming</div>`;
+    return;
+  }
+  const dates = Object.keys(s2Store[brand]).sort();
+  const latest = s2Store[brand][dates[dates.length-1]];
+  const prev = dates.length >= 2 ? s2Store[brand][dates[dates.length-2]] : null;
+
+  // Group by Main Source
+  const group = (data) => {
+    const g = {};
+    for (const r of data){
+      if (!g[r.main]) g[r.main] = { imp:0, views:0, gmv:0, subs:[] };
+      g[r.main].imp += r.imp; g[r.main].views += r.views; g[r.main].gmv += r.gmv;
+      if (r.sub) g[r.main].subs.push(r);
+    }
+    return g;
+  };
+  const latestG = group(latest);
+  const prevG = prev ? group(prev) : {};
+  const totalImp = Object.values(latestG).reduce((a,x)=>a+x.imp,0);
+  const prevTotalImp = Object.values(prevG).reduce((a,x)=>a+x.imp,0);
+
+  const mainSources = Object.keys(latestG).sort((a,b) => latestG[b].imp - latestG[a].imp);
+  let html = `<div style="margin-bottom:14px;font-size:12px;color:var(--muted)">
+    Brand: <b style="color:var(--text)">${brand}</b> ·
+    Latest: <b style="color:var(--text)">${dates[dates.length-1]}</b>
+    ${prev ? ` vs Previous: <b style="color:var(--text)">${dates[dates.length-2]}</b>` : ' <span class="tag">upload 2+ hari untuk comparison</span>'}
+  </div>`;
+
+  html += '<div style="margin-bottom:14px"><div style="font-weight:600;margin-bottom:10px;font-size:13px">Distribusi Impression per Main Source</div>';
+  for (const m of mainSources){
+    const pctNow = totalImp ? (latestG[m].imp/totalImp*100) : 0;
+    const pctPrev = prev && prevTotalImp && prevG[m] ? (prevG[m].imp/prevTotalImp*100) : 0;
+    const delta = pctNow - pctPrev;
+    const deltaStr = prev ? (delta>0?'↑ +':'↓ ')+Math.abs(delta).toFixed(1)+'pp' : '';
+    const deltaCls = delta>0 ? 'up' : delta<0 ? 'down' : 'flat';
+    html += `<div class="source-bar">
+      <div class="lbl">${m}</div>
+      <div class="tr">${prev?`<div class="prev" style="width:${pctPrev}%"></div>`:''}<div class="now" style="width:${pctNow}%"></div></div>
+      <div class="pct ${deltaCls}">${pctNow.toFixed(1)}% ${deltaStr}</div>
+    </div>`;
+  }
+  html += '</div>';
+
+  // Detail table
+  html += '<div style="margin-top:20px"><div style="font-weight:600;margin-bottom:10px;font-size:13px">Detail per Sub Source — Hari terbaru</div>';
+  html += '<table><thead><tr><th>Main Source</th><th>Sub Source</th><th style="text-align:right">Impressions</th><th style="text-align:right">Views</th><th style="text-align:right">GMV</th><th style="text-align:right">CTR</th><th style="text-align:right">CTOR</th></tr></thead><tbody>';
+  for (const r of latest){
+    html += `<tr><td><b>${r.main}</b></td><td style="color:var(--muted)">${r.sub||'—'}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtNum(r.imp)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtNum(r.views)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtIDR(r.gmv)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${r.ctr.toFixed(2)}%</td><td style="text-align:right;font-variant-numeric:tabular-nums">${r.ctor.toFixed(2)}%</td></tr>`;
+  }
+  html += '</tbody></table></div>';
+
+  container.innerHTML = html;
+
+  // Insight
+  const topSource = mainSources[0];
+  const topGmvSource = mainSources.slice().sort((a,b) => latestG[b].gmv - latestG[a].gmv)[0];
+  let insight = `<b>Top impression source:</b> ${topSource} (${(latestG[topSource].imp/totalImp*100).toFixed(1)}% share). <b>Top GMV contributor:</b> ${topGmvSource} (${fmtIDR(latestG[topGmvSource].gmv)}).`;
+  if (prev){
+    const shifters = mainSources.map(m => ({m, delta: (latestG[m].imp/totalImp*100) - ((prevG[m]?.imp||0)/prevTotalImp*100)})).sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta));
+    if (shifters[0] && Math.abs(shifters[0].delta) >= 1){
+      insight += ` <b>Shift terbesar:</b> ${shifters[0].m} ${shifters[0].delta>0?'naik':'turun'} ${Math.abs(shifters[0].delta).toFixed(1)}pp — ${shifters[0].delta>0?'perkuat strategi di sini':'cek kenapa drop (algoritma, konten, timing)'}.`;
+    }
+  }
+  document.getElementById('s2Insight').innerHTML = insight;
+  renderAnalysis();
+}
+
+// ========= Host upload (prototype) =========
+document.getElementById('hostFile').addEventListener('change', ev => {
+  if (!ev.target.files.length) return;
+  const f = ev.target.files[0];
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+      document.getElementById('hostStatus').innerHTML = `✅ ${f.name} — ${rows.length} baris ter-parsing. Format host grading belum di-standardize.`;
+    } catch(err){ document.getElementById('hostStatus').innerHTML = `❌ ${err.message}`; }
+  };
+  r.readAsArrayBuffer(f);
+});
+
+// ========= SEGMENT 3: Host Performance (mock data) =========
+// Empty by default — host names akan di-populate dari upload Excel
+const MOCK_HOSTS = [];
+const GRADES = ['green','white','orange','red'];
+// Pseudo-random but stable grade/metric per host per month
+function mockHostMonth(hostIdx, monthStr){
+  const seed = (hostIdx * 31 + parseInt(monthStr.replace('-',''))) % 100;
+  const baseGrade = hostIdx < 2 ? 0 : hostIdx < 4 ? 1 : hostIdx < 7 ? 2 : 3;
+  const variance = (seed % 3) - 1;
+  const gradeIdx = Math.max(0, Math.min(3, baseGrade + (variance > 0 ? 0 : variance)));
+  const roi = 5.5 - gradeIdx*1.2 + (seed%10)*0.05;
+  const items = Math.round(18 - gradeIdx*4 + (seed%5));
+  const gmvHr = (4.5 - gradeIdx*1.0 + (seed%7)*0.1).toFixed(1);
+  const gpm = Math.round(45 - gradeIdx*8 + (seed%6));
+  return { grade: GRADES[gradeIdx], roi, items, gmvHr, gpm };
+}
+function renderHostMonth(){
+  const month = document.getElementById('hostMonth').value;
+  const tbody = document.getElementById('hostBody');
+  if (!MOCK_HOSTS.length){
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:30px">Belum ada data host — upload Excel di bawah untuk populate</td></tr>`;
+    return;
+  }
+  const notes = { green:'Top performer', white:'Konsisten', orange:'Perlu coaching', red:'Evaluasi urgent' };
+  tbody.innerHTML = MOCK_HOSTS.map((h,i) => {
+    const d = mockHostMonth(i, month);
+    return `<tr><td><span class="pill ${d.grade}">${d.grade.charAt(0).toUpperCase()+d.grade.slice(1)}</span></td><td>${h.host}${h.pair?' <span class="tag">pair</span>':''}</td><td>${h.slot}</td><td>${d.roi.toFixed(1)}x</td><td>${d.items}</td><td>Rp ${d.gmvHr} Jt</td><td>Rp ${d.gpm}K</td><td style="color:var(--muted)">${notes[d.grade]}</td></tr>`;
+  }).join('');
+}
+function renderHostTrend(){
+  const sem = document.getElementById('hostSemester').value;
+  const months = sem === 'H1-2026'
+    ? [['2026-01','Jan'],['2026-02','Feb'],['2026-03','Mar'],['2026-04','Apr'],['2026-05','Mei'],['2026-06','Jun']]
+    : [['2026-07','Jul'],['2026-08','Agu'],['2026-09','Sep'],['2026-10','Okt'],['2026-11','Nov'],['2026-12','Des']];
+  document.getElementById('trendHead').innerHTML = '<th>Host</th><th>Slot</th>' + months.map(m => `<th style="text-align:center">${m[1]}</th>`).join('') + '<th style="text-align:center">Trend</th>';
+  if (!MOCK_HOSTS.length){
+    document.getElementById('trendBody').innerHTML = `<tr><td colspan="${2+months.length+1}" style="text-align:center;color:var(--muted);padding:30px">Belum ada data host — upload Excel di bawah untuk populate</td></tr>`;
+    return;
+  }
+  document.getElementById('trendBody').innerHTML = MOCK_HOSTS.map((h,i) => {
+    const grades = months.map(m => mockHostMonth(i, m[0]).grade);
+    const firstIdx = GRADES.indexOf(grades[0]), lastIdx = GRADES.indexOf(grades[grades.length-1]);
+    const delta = firstIdx - lastIdx; // positive = improving (lower idx)
+    const trend = delta > 0 ? '↗️ improving' : delta < 0 ? '↘️ declining' : '→ stable';
+    const trendColor = delta > 0 ? 'var(--good)' : delta < 0 ? 'var(--bad)' : 'var(--muted)';
+    return `<tr><td>${h.host}${h.pair?' <span class="tag">pair</span>':''}</td><td style="color:var(--muted);font-size:11px">${h.slot}</td>` +
+      grades.map(g => `<td style="text-align:center"><span class="pill ${g}" style="font-size:9px;padding:2px 6px">${g.charAt(0).toUpperCase()}</span></td>`).join('') +
+      `<td style="text-align:center;font-size:11px;color:${trendColor};font-weight:600">${trend}</td></tr>`;
+  }).join('');
+}
+document.getElementById('hostMonth').addEventListener('change', renderHostMonth);
+document.getElementById('hostSemester').addEventListener('change', renderHostTrend);
+renderHostMonth();
+renderHostTrend();
+
+// ========= SEGMENT 6: Jadwal Host =========
+// Schedule entries dari upload Excel: {brand, date (YYYY-MM-DD), platform, time, duration, host, note}
+const scheduleStore = [];
+const BULAN_ID = {JANUARI:0,FEBRUARI:1,MARET:2,APRIL:3,MEI:4,JUNI:5,JULI:6,AGUSTUS:7,SEPTEMBER:8,OKTOBER:9,NOVEMBER:10,DESEMBER:11,JAN:0,FEB:1,MAR:2,APR:3,JUN:5,JUL:6,AGU:7,AGT:7,SEP:8,OKT:9,NOV:10,DES:11};
+
+function parseScheduleDate(dayStr, monthStr, yearStr){
+  const day = parseInt(dayStr);
+  const month = BULAN_ID[monthStr.toUpperCase()];
+  const year = parseInt(yearStr);
+  if (isNaN(day) || month == null || isNaN(year)) return null;
+  return `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+}
+
+function parseScheduleFile(wb, brand){
+  // Scora pakai sheet pertama (HERE), Glamera/Senne pakai 'SCHEDULE'
+  const sheetName = wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true});
+  const results = [];
+  let skipped = 0;
+
+  let i = 0;
+  while (i < rows.length){
+    const row = rows[i] || [];
+    // Cari header hari di row ini
+    const dayHeaders = [];
+    for (let col = 0; col < row.length; col++){
+      const cell = String(row[col] || '').trim();
+      const m = cell.match(/SCHEDULE\s+HOST\s*&?\s*CO-?HOST\s+\w+,?\s*(\d{1,2})\s+(\w+)\s+(\d{4})/i);
+      if (m){
+        const date = parseScheduleDate(m[1], m[2], m[3]);
+        if (date) dayHeaders.push({col, date});
+      }
+    }
+    if (!dayHeaders.length){ i++; continue; }
+
+    // Cari row platform label (SHOPEE / TIKTOK) dalam 8 row berikutnya
+    let platRow = -1;
+    for (let r = i+1; r < Math.min(i+10, rows.length); r++){
+      const line = (rows[r]||[]).join(' ').toUpperCase();
+      if (line.includes('SHOPEE') && line.includes('TIKTOK')){ platRow = r; break; }
+    }
+    if (platRow < 0){ i++; continue; }
+
+    // Cari row TIME header di bawahnya
+    let hdrRow = -1;
+    for (let r = platRow+1; r < Math.min(platRow+5, rows.length); r++){
+      if ((rows[r]||[]).some(c => String(c||'').trim().toUpperCase() === 'TIME')){ hdrRow = r; break; }
+    }
+    if (hdrRow < 0){ i = platRow+1; continue; }
+
+    // Deteksi posisi kolom tiap platform (SHOPEE/TIKTOK)
+    const platformCols = [];
+    for (let col = 0; col < rows[platRow].length; col++){
+      const c = String(rows[platRow][col]||'').trim().toUpperCase();
+      if (c === 'SHOPEE' || c === 'TIKTOK') platformCols.push({col, platform: c});
+    }
+
+    // Map tiap platform block ke day-nya (platform col >= day header col = that day)
+    const blocks = platformCols.map(p => {
+      let dayDate = null;
+      for (const dh of dayHeaders){
+        if (p.col >= dh.col) dayDate = dh.date;
+        else break;
+      }
+      return {
+        date: dayDate,
+        platform: p.platform === 'TIKTOK' ? 'TikTok' : 'Shopee',
+        timeCol: p.col,
+        durCol: p.col + 1,
+        hostCol: p.col + 2
+      };
+    });
+
+    // Parse data rows setelah header, stop kalau ketemu OFF/NOTE/next header
+    const maxDataRows = 20;
+    let r = hdrRow+1;
+    for (; r < Math.min(hdrRow+1+maxDataRows, rows.length); r++){
+      const row2 = rows[r] || [];
+      const line = row2.join(' ');
+      // Stop condition — jangan konsumsi row ini, biarin outer loop re-read
+      if (/SCHEDULE\s+HOST\s*&?\s*CO-?HOST/i.test(line)) break;
+      const firstCellsStr = (row2.slice(0,15).join(' ')).toUpperCase();
+      if (/^\s*(OFF|NOTE|CATATAN)\b/i.test(firstCellsStr.trim())) continue; // skip, bukan stop
+      for (const bk of blocks){
+        if (!bk.date) continue;
+        const timeStr = String(row2[bk.timeCol]||'').trim();
+        const hostStr = String(row2[bk.hostCol]||'').trim();
+        if (!timeStr || !hostStr) continue;
+        if (!/\d/.test(timeStr)) continue;
+        // Normalize time: "06.00 - 08.00" → "06:00 - 08:00"
+        const timeNorm = timeStr.replace(/\./g, ':').replace(/\s+/g,'').replace(/-/g,' - ');
+        const dur = parseFloat(String(row2[bk.durCol]||'').replace(',','.')) || 0;
+        results.push({
+          brand, date: bk.date, platform: bk.platform,
+          time: timeNorm, duration: dur,
+          host: hostStr
+        });
+      }
+    }
+    // Lanjut dari row yang bikin kita stop (next header, atau past maxDataRows)
+    i = r;
+  }
+  return { entries: results, skipped };
+}
+
+async function handleScheduleFiles(files){
+  const statusEl = document.getElementById('schedStatus');
+  statusEl.innerHTML = '';
+  for (const f of files){
+    try {
+      const brand = detectBrand(f.name);
+      if (!brand){ statusLine('schedStatus', false, `${f.name}: brand tidak terdeteksi di nama file`); continue; }
+      if (!MY_BRANDS.includes(brand)){ statusLine('schedStatus', false, `${f.name}: brand "${brand}" di luar scope`); continue; }
+      const buf = await f.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(buf), {type:'array'});
+      // Clear existing entries for this brand
+      for (let k = scheduleStore.length-1; k >= 0; k--){
+        if (scheduleStore[k].brand === brand) scheduleStore.splice(k, 1);
+      }
+      const { entries } = parseScheduleFile(wb, brand);
+      scheduleStore.push(...entries);
+      // Date range summary
+      const dates = entries.map(e => e.date).sort();
+      const dateRange = dates.length ? `${dates[0]} s/d ${dates[dates.length-1]}` : '-';
+      // Save to Supabase (replace all brand entries)
+      const ok = await dbSaveScheduleBrand(brand, entries);
+      statusLine('schedStatus', true, `${f.name} → ${brand}: ${entries.length} slot ter-parsing (${dateRange}) ${ok?'☁️ synced':'⚠ local only'}`);
+    } catch(e){ statusLine('schedStatus', false, `${f.name}: ${e.message}`); }
+  }
+  populateHostOptions();
+  renderSchedule();
+}
+
+function populateHostOptions(){
+  const dl = document.getElementById('hostListDL');
+  if (!dl) return;
+  // Unique hosts from scheduleStore (split pair host "A - B" jadi 2)
+  const hosts = new Set();
+  for (const e of scheduleStore){
+    const parts = e.host.split(/\s*-\s*/).map(x => x.trim()).filter(Boolean);
+    for (const p of parts) hosts.add(p);
+    // Also add full pair string as searchable
+    if (parts.length > 1) hosts.add(e.host);
+  }
+  dl.innerHTML = [...hosts].sort().map(h => `<option value="${h}">`).join('');
+}
+populateHostOptions();
+
+// Default: today as start, 1-week preset
+let schedPreset = 7;
+const todayStr = new Date().toISOString().slice(0,10);
+document.getElementById('schedStart').value = todayStr;
+
+function syncEndFromPreset(){
+  const startEl = document.getElementById('schedStart');
+  const endEl = document.getElementById('schedEnd');
+  if (schedPreset === 'custom'){
+    endEl.style.display = 'inline-block';
+    if (!endEl.value) endEl.value = startEl.value;
+    return;
+  }
+  endEl.style.display = 'none';
+  const start = new Date(startEl.value); start.setDate(start.getDate() + schedPreset - 1);
+  endEl.value = start.toISOString().slice(0,10);
+}
+syncEndFromPreset();
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const p = btn.dataset.preset;
+    schedPreset = p === 'custom' ? 'custom' : parseInt(p);
+    syncEndFromPreset();
+    renderSchedule();
+  });
+});
+document.getElementById('schedStart').addEventListener('change', () => { syncEndFromPreset(); renderSchedule(); });
+document.getElementById('schedEnd').addEventListener('change', renderSchedule);
+document.getElementById('schedSearch').addEventListener('input', renderSchedule);
+document.getElementById('schedBrand').addEventListener('change', renderSchedule);
+
+function renderSchedule(){
+  const searchRaw = document.getElementById('schedSearch').value.trim().toLowerCase();
+  const brandFilter = document.getElementById('schedBrand').value;
+  const startStr = document.getElementById('schedStart').value;
+  const endStr = document.getElementById('schedEnd').value || startStr;
+  if (!startStr) return;
+  const start = new Date(startStr); start.setHours(0,0,0,0);
+  const end = new Date(endStr); end.setHours(0,0,0,0);
+  if (end < start) end.setTime(start.getTime());
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dayNames = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+
+  // Build array of dates in range
+  const dates = [];
+  const cur = new Date(start);
+  while (cur <= end && dates.length < 60){ dates.push(new Date(cur)); cur.setDate(cur.getDate()+1); }
+
+  // Range label
+  const diffDays = dates.length;
+  const fmtD = d => `${d.getDate()} ${bulan[d.getMonth()]} ${d.getFullYear()}`;
+  document.getElementById('schedRangeLabel').innerHTML = diffDays === 1
+    ? `<b style="color:var(--text)">${fmtD(start)}</b>`
+    : `<b style="color:var(--text)">${fmtD(start)} → ${fmtD(end)}</b> · ${diffDays} hari`;
+
+  // Dynamic grid cols: 1 day = 1 col, up to 7 cols
+  const cols = Math.min(7, diffDays);
+  let html = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:8px">`;
+  let totalSlots = 0, totalHours = 0;
+
+  for (const date of dates){
+    const dayIdx = (date.getDay() + 6) % 7; // Mon=0..Sun=6
+    const y = date.getFullYear(), mo = String(date.getMonth()+1).padStart(2,'0'), da = String(date.getDate()).padStart(2,'0');
+    const dateKey = `${y}-${mo}-${da}`;
+    const dateStr = `${date.getDate()} ${bulan[date.getMonth()]}`;
+    const isToday = date.toDateString() === today.toDateString();
+    let dayItems = scheduleStore.filter(s => s.date === dateKey);
+    if (brandFilter !== 'all') dayItems = dayItems.filter(s => s.brand === brandFilter);
+    if (searchRaw) dayItems = dayItems.filter(s => s.host.toLowerCase().includes(searchRaw));
+    // Sort by time
+    dayItems.sort((a,b) => a.time.localeCompare(b.time));
+
+    html += `<div style="background:var(--panel2);border:1px solid ${isToday?'var(--accent)':'var(--line)'};border-radius:8px;padding:10px;min-height:120px">
+      <div style="font-weight:700;font-size:12px;margin-bottom:8px;color:${isToday?'var(--accent)':'var(--text)'}">${dayNames[dayIdx]} · ${dateStr}${isToday?' <span style="font-size:9px;background:var(--accent);color:#fff;padding:1px 6px;border-radius:3px;margin-left:4px">TODAY</span>':''}</div>`;
+    if (!dayItems.length){
+      html += `<div style="color:var(--muted);font-size:11px;font-style:italic">— off —</div>`;
+    } else {
+      for (const s of dayItems){
+        const brandColor = s.brand==='Scora'?'#0891b2':s.brand==='Glamera'?'#9333ea':'#059669';
+        html += `<div style="background:var(--panel);border-left:3px solid ${brandColor};border-radius:4px;padding:6px 8px;margin-bottom:6px;font-size:11px">
+          <div style="font-weight:700;color:var(--text)">⏰ ${s.time}${s.duration?` <span style="color:var(--muted);font-weight:400">(${s.duration}j)</span>`:''}</div>
+          <div style="color:var(--text);margin-top:2px">👤 ${s.host}</div>
+          <div style="color:var(--muted);margin-top:2px">${s.brand} · ${s.platform}</div>
+        </div>`;
+        totalSlots++;
+        totalHours += s.duration || 0;
+      }
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  const whoLabel = searchRaw ? `Host match "${searchRaw}"` : 'Semua host';
+  const brandLabel = brandFilter === 'all' ? 'All Brands' : brandFilter;
+  const summary = `<div class="card" style="margin-bottom:14px;padding:12px"><div style="display:flex;justify-content:space-between;font-size:12px;flex-wrap:wrap;gap:8px"><span><b>${whoLabel}</b> · <b>${brandLabel}</b> · ${totalSlots} slot</span><span style="color:var(--muted)">Total: <b style="color:var(--text)">${totalHours.toFixed(1)} jam</b> live dalam ${diffDays} hari · ${scheduleStore.length} total slot di store</span></div></div>`;
+  document.getElementById('schedContent').innerHTML = summary + html;
+}
+document.getElementById('schedFile').addEventListener('change', e => { if (e.target.files.length) handleScheduleFiles(e.target.files); });
+renderSchedule();
+
+// ========= SEGMENT 4: Top Products =========
+const topData = {
+  all: {
+    ttk:[['Scora Glow Serum 30ml',1842,89.4],['Glamera Lip Tint Rose',1520,68.4],['Senne Hair Mask 200ml',1205,57.8],['Scora Sunscreen SPF50',980,44.1],['Glamera Cushion N03',845,38.0],['Senne Shampoo 400ml',720,32.4],['Scora Toner Hydrating',612,27.5],['Glamera Mascara Black',540,24.3],['Senne Conditioner 400ml',478,21.5],['Scora Eye Cream 15ml',412,18.5]],
+    sp: [['Glamera Lip Tint Rose',1320,59.4],['Scora Glow Serum 30ml',1180,57.3],['Senne Hair Mask 200ml',942,45.2],['Glamera Cushion N03',720,32.4],['Scora Sunscreen SPF50',685,30.8],['Senne Shampoo 400ml',602,27.1],['Glamera Blush On Peach',518,23.3],['Scora Toner Hydrating',445,20.0],['Senne Hair Oil 100ml',380,17.1],['Glamera Setting Spray',325,14.6]]
+  },
+  scora: {
+    ttk:[['Scora Glow Serum 30ml',1842,89.4],['Scora Sunscreen SPF50',980,44.1],['Scora Toner Hydrating',612,27.5],['Scora Eye Cream 15ml',412,18.5],['Scora Night Cream 50g',380,17.1],['Scora Cleanser 150ml',340,15.3],['Scora Essence 50ml',298,13.4],['Scora Sheet Mask x5',265,11.9],['Scora Peeling Gel',220,9.9],['Scora Lip Balm',185,8.3]],
+    sp: [['Scora Glow Serum 30ml',1180,57.3],['Scora Sunscreen SPF50',685,30.8],['Scora Toner Hydrating',445,20.0],['Scora Night Cream 50g',320,14.4],['Scora Eye Cream 15ml',280,12.6],['Scora Cleanser 150ml',240,10.8],['Scora Sheet Mask x5',210,9.5],['Scora Essence 50ml',185,8.3],['Scora Peeling Gel',160,7.2],['Scora Lip Balm',135,6.1]]
+  },
+  glamera: {
+    ttk:[['Glamera Lip Tint Rose',1520,68.4],['Glamera Cushion N03',845,38.0],['Glamera Mascara Black',540,24.3],['Glamera Blush On Peach',420,18.9],['Glamera Eyeliner Pen',385,17.3],['Glamera Setting Spray',320,14.4],['Glamera Lip Matte Nude',290,13.1],['Glamera Powder Puff',245,11.0],['Glamera Eyeshadow Kit',198,8.9],['Glamera Concealer',165,7.4]],
+    sp: [['Glamera Lip Tint Rose',1320,59.4],['Glamera Cushion N03',720,32.4],['Glamera Blush On Peach',518,23.3],['Glamera Setting Spray',325,14.6],['Glamera Mascara Black',290,13.1],['Glamera Lip Matte Nude',248,11.2],['Glamera Eyeshadow Kit',215,9.7],['Glamera Powder Puff',180,8.1],['Glamera Eyeliner Pen',156,7.0],['Glamera Concealer',130,5.9]]
+  },
+  senne: {
+    ttk:[['Senne Hair Mask 200ml',1205,57.8],['Senne Shampoo 400ml',720,32.4],['Senne Conditioner 400ml',478,21.5],['Senne Hair Oil 100ml',385,17.3],['Senne Scalp Serum',298,13.4],['Senne Dry Shampoo',245,11.0],['Senne Hair Spray',198,8.9],['Senne Leave-in Spray',165,7.4],['Senne Hair Vitamin',142,6.4],['Senne Travel Set',118,5.3]],
+    sp: [['Senne Hair Mask 200ml',942,45.2],['Senne Shampoo 400ml',602,27.1],['Senne Hair Oil 100ml',380,17.1],['Senne Conditioner 400ml',310,13.9],['Senne Scalp Serum',258,11.6],['Senne Dry Shampoo',218,9.8],['Senne Leave-in Spray',175,7.9],['Senne Hair Vitamin',145,6.5],['Senne Hair Spray',120,5.4],['Senne Travel Set',98,4.4]]
+  }
+};
+function renderTop(list, containerId){
+  document.getElementById(containerId).innerHTML = list.map((r,i) => `<div class="rank-row"><div class="rank ${i<3?'top':''}">${i+1}</div><div>${r[0]}</div><div class="sold">${r[1].toLocaleString('id-ID')} pcs</div><div class="gmv">Rp ${r[2].toFixed(1)} Jt</div></div>`).join('');
+}
+renderTop(topData.all.ttk,'ttkList'); renderTop(topData.all.sp,'spList');
+document.getElementById('topBrand').addEventListener('change', e => {
+  const d = topData[e.target.value]; renderTop(d.ttk,'ttkList'); renderTop(d.sp,'spList');
+});
+document.getElementById('topFile').addEventListener('change', ev => {
+  if (!ev.target.files.length) return;
+  const f = ev.target.files[0];
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+      document.getElementById('topStatus').innerHTML = `✅ ${f.name} — ${rows.length} baris`;
+    } catch(err){ document.getElementById('topStatus').innerHTML = `❌ ${err.message}`; }
+  };
+  r.readAsArrayBuffer(f);
+});
+
+// ========= SEGMENT 5: Calendar =========
+const bulanFull = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+let calY = 2026, calM = 11;
+const events = {};
+
+function normalizeDate(v){
+  if (v == null || v === '') return null;
+  // Date object (from cellDates:true)
+  if (v instanceof Date){
+    // Use local date parts to avoid timezone shift
+    const y = v.getFullYear(), m = String(v.getMonth()+1).padStart(2,'0'), d = String(v.getDate()).padStart(2,'0');
+    return `${y}-${m}-${d}`;
+  }
+  // Excel serial number (days since 1900-01-01, Excel epoch bug offset)
+  if (typeof v === 'number' && v > 59){
+    const epoch = new Date(Date.UTC(1899,11,30));
+    const ms = v * 86400000;
+    const d = new Date(epoch.getTime() + ms);
+    const y = d.getUTCFullYear(), mo = String(d.getUTCMonth()+1).padStart(2,'0'), da = String(d.getUTCDate()).padStart(2,'0');
+    return `${y}-${mo}-${da}`;
+  }
+  const s = String(v).trim();
+  // ISO format: YYYY-MM-DD
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  // DD/MM/YYYY or D/M/YYYY (Indonesian format)
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m){
+    let yr = parseInt(m[3]); if (yr < 100) yr += 2000;
+    return `${yr}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  }
+  return null;
+}
+
+async function handleS5File(file){
+  const statusEl = document.getElementById('s5Status');
+  statusEl.innerHTML = '';
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true});
+    if (!wb.SheetNames.includes('Live Collab Tracker')){
+      statusLine('s5Status', false, `${file.name}: sheet "Live Collab Tracker" tidak ditemukan`); return;
+    }
+    const ws = wb.Sheets['Live Collab Tracker'];
+    // raw:true keeps Date objects & numbers so normalizeDate handles them properly
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true});
+    const headers = rows[3] || [];
+    const required = ['Nama Brand','Nama KOL','Tanggal Live','Jam Live'];
+    const missing = required.filter(h => !headers.some(x => String(x).trim().startsWith(h)));
+    if (missing.length){
+      statusLine('s5Status', false, `${file.name}: kolom hilang: ${missing.join(', ')}`); return;
+    }
+    const col = {};
+    headers.forEach((h,i) => {
+      const t = String(h).trim();
+      if (t === 'Nama Brand') col.brand = i;
+      else if (t === 'Nama KOL') col.kol = i;
+      else if (t === 'Tanggal Live') col.tanggal = i;
+      else if (t === 'Jam Live') col.jam = i;
+      else if (t.startsWith('Approval Ecomm Specialist')) col.appr1 = i;
+      else if (t.startsWith('Approval Ecomm Live Team')) col.appr2 = i;
+      else if (t.startsWith('POC Onsite')) col.op = i;
+    });
+
+    // Clear old parsed events for my brands, keep manual ones (date not loaded from file)
+    for (const d of Object.keys(events)) events[d] = events[d].filter(e => !e._fromFile);
+
+    let added = 0, skipped = 0, noDate = 0, monthly = {};
+    for (let i = 4; i < rows.length; i++){
+      const r = rows[i];
+      const brandRaw = String(r[col.brand] || '').trim();
+      if (!brandRaw) continue;
+      const brandMatch = MY_BRANDS.find(b => brandRaw.toLowerCase() === b.toLowerCase());
+      if (!brandMatch){ skipped++; continue; }
+      const date = normalizeDate(r[col.tanggal]);
+      if (!date){ noDate++; continue; }
+      const guest = String(r[col.kol] || '').trim() || 'TBC';
+      // Jam: could be string "19.00-21.00" or time object
+      let timeRaw = r[col.jam];
+      let time = 'TBC';
+      if (timeRaw instanceof Date){
+        time = String(timeRaw.getUTCHours()).padStart(2,'0')+':'+String(timeRaw.getUTCMinutes()).padStart(2,'0');
+      } else if (timeRaw != null && String(timeRaw).trim()){
+        time = String(timeRaw).trim();
+      }
+      const operator = String(r[col.op] || '').trim() || '-';
+      const ev = {
+        brand: brandMatch.toLowerCase(),
+        guest, time, operator,
+        host: 'TBD',
+        _fromFile: true
+      };
+      if (!events[date]) events[date] = [];
+      events[date].push(ev);
+      added++;
+      const ym = date.slice(0,7);
+      monthly[ym] = (monthly[ym]||0) + 1;
+    }
+    const monthStr = Object.entries(monthly).sort().map(([k,v]) => `${k}: ${v}`).join(' · ');
+    // Sync to Supabase: clear old file events + bulk insert new
+    await dbClearFileEvents();
+    const bulkPayload = [];
+    for (const d of Object.keys(events)){
+      for (const e of events[d]){
+        if (e._fromFile){
+          bulkPayload.push({
+            brand: e.brand, date: d, guest: e.guest, event_time: e.time,
+            operator: e.operator, host: e.host, from_file: true
+          });
+        }
+      }
+    }
+    await dbBulkInsertEvents(bulkPayload);
+    statusLine('s5Status', true, `${file.name}: ${added} event masuk kalender (${monthStr}) · ${skipped} brand lain di-skip${noDate?' · '+noDate+' tanpa tanggal':''} · ☁️ synced`);
+    // Auto-navigate to month with most events
+    const topMonth = Object.entries(monthly).sort((a,b) => b[1]-a[1])[0];
+    if (topMonth){
+      const [y,m] = topMonth[0].split('-');
+      calY = parseInt(y); calM = parseInt(m)-1;
+    }
+    renderCal();
+  } catch(e){ statusLine('s5Status', false, `${file.name}: ${e.message}`); }
+}
+document.getElementById('s5File').addEventListener('change', e => { if (e.target.files.length) handleS5File(e.target.files[0]); });
+
+function renderCal(){
+  document.getElementById('calMonth').textContent = `${bulanFull[calM]} ${calY}`;
+  const first = new Date(calY,calM,1), last = new Date(calY,calM+1,0);
+  const startDay = first.getDay(), daysInMonth = last.getDate();
+  const prevDays = new Date(calY,calM,0).getDate();
+  const today = new Date();
+  const dayHeads = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+  let html = dayHeads.map(d => `<div class="cal-day-head">${d}</div>`).join('');
+  for (let i = startDay-1; i >= 0; i--){ html += `<div class="cal-cell other"><div class="date">${prevDays-i}</div></div>`; }
+  for (let d = 1; d <= daysInMonth; d++){
+    const key = `${calY}-${String(calM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday = d === today.getDate() && calM === today.getMonth() && calY === today.getFullYear();
+    const evs = events[key] || [];
+    const evHtml = evs.map((e,idx) => `<div class="cal-event ${e.brand}" onclick="editEvent('${key}',${idx});event.stopPropagation();"><div class="guest">⭐ ${e.guest}</div><div class="time">⏰ ${e.time}</div><div class="meta">Op: <b>${e.operator}</b></div><div class="meta">Host: <b>${e.host}</b></div></div>`).join('');
+    html += `<div class="cal-cell ${isToday?'today':''}" onclick="addEventOn('${key}')"><div class="date">${d}</div>${evHtml}</div>`;
+  }
+  const total = startDay + daysInMonth;
+  const fill = (7 - (total % 7)) % 7;
+  for (let i = 1; i <= fill; i++){ html += `<div class="cal-cell other"><div class="date">${i}</div></div>`; }
+  document.getElementById('calGrid').innerHTML = html;
+}
+function calMove(dir){ calM += dir; if (calM < 0){calM=11; calY--;} if (calM > 11){calM=0; calY++;} renderCal(); }
+async function addEventOn(key){
+  const guest = prompt('Nama bintang tamu:'); if (!guest) return;
+  const time = prompt('Jam (contoh: 19:00-21:00):','19:00-21:00'); if (!time) return;
+  const brand = prompt('Brand (scora/glamera/senne):','scora'); if (!['scora','glamera','senne'].includes(brand)) return;
+  const operator = prompt('Operator:','') || '-';
+  const host = prompt('Host:','') || '-';
+  const ev = {brand, guest, time, operator, host, _fromFile: false};
+  const id = await dbSaveEvent(ev, key);
+  ev._id = id;
+  (events[key] = events[key] || []).push(ev);
+  renderCal();
+}
+function addEvent(){ addEventOn(`${calY}-${String(calM+1).padStart(2,'0')}-01`); }
+async function editEvent(key,idx){
+  const ev = events[key][idx];
+  if (confirm(`Hapus event "${ev.guest}" di ${key}?`)){
+    if (ev._id) await dbDeleteEvent(ev._id);
+    events[key].splice(idx,1); if (!events[key].length) delete events[key];
+    renderCal();
+  }
+}
+renderCal();
+</script>
+</body>
+</html>
