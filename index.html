@@ -270,7 +270,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v0.8</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.0</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -582,17 +582,18 @@
         <div class="cal-month" id="calMonth">Desember 2026</div>
         <button onclick="calMove(1)">Next ›</button>
       </div>
-      <div style="display:flex;gap:12px;font-size:11px;color:var(--muted);align-items:center">
-        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#0891b2;display:inline-block;border-radius:2px"></i> Scora</span>
-        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#9333ea;display:inline-block;border-radius:2px"></i> Glamera</span>
-        <span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;background:#059669;display:inline-block;border-radius:2px"></i> Senne</span>
-        <button onclick="addEvent()" style="background:var(--accent);color:#ffffff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:700;font-family:inherit;font-size:11px">+ Tambah Manual</button>
+      <div style="display:flex;gap:10px;font-size:11px;color:var(--muted);align-items:center;flex-wrap:wrap">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600">Filter:</span>
+        <button class="brand-toggle active" data-brand="scora" onclick="toggleBrandFilter('scora')" style="background:rgba(8,145,178,.15);border:1px solid #0891b2;color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;background:#0891b2;display:inline-block;border-radius:50%"></i> Scora</button>
+        <button class="brand-toggle active" data-brand="glamera" onclick="toggleBrandFilter('glamera')" style="background:rgba(147,51,234,.15);border:1px solid #9333ea;color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;background:#9333ea;display:inline-block;border-radius:50%"></i> Glamera</button>
+        <button class="brand-toggle active" data-brand="senne" onclick="toggleBrandFilter('senne')" style="background:rgba(5,150,105,.15);border:1px solid #059669;color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;display:inline-flex;align-items:center;gap:6px"><i style="width:8px;height:8px;background:#059669;display:inline-block;border-radius:50%"></i> Senne</button>
+        <button onclick="addEvent()" style="background:var(--accent);color:#ffffff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:700;font-family:inherit;font-size:11px;margin-left:6px">+ Tambah Manual</button>
       </div>
     </div>
 
     <div class="cal-grid" id="calGrid"></div>
 
-    <div class="insight"><b>Tips:</b> Upload file SOP → event approved untuk Scora/Glamera/Senne auto-populate ke kalender. Kamu masih bisa tambah event manual atau edit host (file tidak punya kolom host).</div>
+    <div class="insight"><b>Tips:</b> Upload file SOP → event approved untuk Scora/Glamera/Senne auto-populate ke kalender. Klik <b>brand chip</b> di atas kalender untuk show/hide per brand. Klik event di kalender → pilih <code>edit</code> buat ubah Guest/Jam/Op/Host/Brand, atau <code>hapus</code> buat delete.</div>
 
     <div class="upload" onclick="document.getElementById('s5File').click()" style="margin-top:14px;margin-bottom:0">
       <div class="ico">📤</div>
@@ -639,7 +640,7 @@
     <div class="upload" onclick="document.getElementById('schedFile').click()" style="margin-top:14px;margin-bottom:0">
       <div class="ico">📤</div>
       <div><b>Upload Schedule Host Mingguan</b></div>
-      <div class="upload-mini">Upload <code>Schedule_[Brand].xlsx</code> — bisa multi-file · Format: header "SCHEDULE HOST & CO-HOST [HARI], [TANGGAL]" + section SHOPEE/TIKTOK dengan TIME/DURATION/HOST columns</div>
+      <div class="upload-mini">Upload <code>Schedule_[Brand].xlsx</code> — bisa multi-file · Format: header "SCHEDULE HOST & CO-HOST [HARI], [TANGGAL]" + section SHOPEE/TIKTOK · <b>Window: 30 hari lalu s/d 90 hari ke depan</b> (data lebih lama auto-filter)</div>
       <div class="status" id="schedStatus"></div>
     </div>
     <input type="file" id="schedFile" accept=".xlsx,.xls,.csv" multiple style="display:none">
@@ -655,7 +656,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v0.8 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync via Supabase · 📊 Fixed TTR/GPM/WatchTime</div>
+  <div class="footer">Prototype v1.0 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📊 Metrics fixed · 📅 Schedule windowed · 🌟 Calendar brand filter + edit</div>
 </div>
 
 <script>
@@ -785,6 +786,12 @@ async function dbDeleteEvent(id){
   if (!id) return;
   const { error } = await sb.from('collab_events').delete().eq('id', id);
   if (error) console.error('deleteEvent:', error);
+}
+async function dbUpdateEvent(id, patch){
+  if (!id) return false;
+  const { error } = await sb.from('collab_events').update(patch).eq('id', id);
+  if (error){ console.error('updateEvent:', error); return false; }
+  return true;
 }
 async function dbClearFileEvents(){
   await sb.from('collab_events').delete().eq('from_file', true);
@@ -2251,6 +2258,15 @@ function parseScheduleFile(wb, brand){
   return { entries: results, skipped };
 }
 
+// Date window for schedule: keep only entries within -30 days to +90 days from today
+// (avoids Supabase timeout on files with years of historical data)
+function withinScheduleWindow(dateStr){
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(dateStr); if (isNaN(d)) return false;
+  const diffDays = (d - today) / (1000*60*60*24);
+  return diffDays >= -30 && diffDays <= 90;
+}
+
 async function handleScheduleFiles(files){
   const statusEl = document.getElementById('schedStatus');
   statusEl.innerHTML = '';
@@ -2265,14 +2281,18 @@ async function handleScheduleFiles(files){
       for (let k = scheduleStore.length-1; k >= 0; k--){
         if (scheduleStore[k].brand === brand) scheduleStore.splice(k, 1);
       }
-      const { entries } = parseScheduleFile(wb, brand);
+      const { entries: allEntries } = parseScheduleFile(wb, brand);
+      // Filter to relevant date window (-30 to +90 days) to avoid DB bloat & timeout
+      const entries = allEntries.filter(e => withinScheduleWindow(e.date));
+      const filteredOut = allEntries.length - entries.length;
       scheduleStore.push(...entries);
       // Date range summary
       const dates = entries.map(e => e.date).sort();
       const dateRange = dates.length ? `${dates[0]} s/d ${dates[dates.length-1]}` : '-';
       // Save to Supabase (replace all brand entries)
       const ok = await dbSaveScheduleBrand(brand, entries);
-      statusLine('schedStatus', true, `${f.name} → ${brand}: ${entries.length} slot ter-parsing (${dateRange}) ${ok?'☁️ synced':'⚠ local only'}`);
+      const filterNote = filteredOut > 0 ? ` · ${filteredOut} slot historis difilter` : '';
+      statusLine('schedStatus', true, `${f.name} → ${brand}: ${entries.length} slot ter-parsing (${dateRange})${filterNote} ${ok?'☁️ synced':'⚠ local only'}`);
     } catch(e){ statusLine('schedStatus', false, `${f.name}: ${e.message}`); }
   }
   populateHostOptions();
@@ -2441,6 +2461,17 @@ document.getElementById('topFile').addEventListener('change', ev => {
 const bulanFull = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 let calY = 2026, calM = 11;
 const events = {};
+// Brand filter state for calendar (which brands to show)
+const calBrandFilter = { scora: true, glamera: true, senne: true };
+function toggleBrandFilter(brand){
+  calBrandFilter[brand] = !calBrandFilter[brand];
+  const btn = document.querySelector(`.brand-toggle[data-brand="${brand}"]`);
+  if (btn){
+    btn.classList.toggle('active', calBrandFilter[brand]);
+    btn.style.opacity = calBrandFilter[brand] ? '1' : '0.35';
+  }
+  renderCal();
+}
 
 function normalizeDate(v){
   if (v == null || v === '') return null;
@@ -2574,8 +2605,12 @@ function renderCal(){
   for (let d = 1; d <= daysInMonth; d++){
     const key = `${calY}-${String(calM+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const isToday = d === today.getDate() && calM === today.getMonth() && calY === today.getFullYear();
-    const evs = events[key] || [];
-    const evHtml = evs.map((e,idx) => `<div class="cal-event ${e.brand}" onclick="editEvent('${key}',${idx});event.stopPropagation();"><div class="guest">⭐ ${e.guest}</div><div class="time">⏰ ${e.time}</div><div class="meta">Op: <b>${e.operator}</b></div><div class="meta">Host: <b>${e.host}</b></div></div>`).join('');
+    const evs = (events[key] || []).filter(e => calBrandFilter[(e.brand||'').toLowerCase()] !== false);
+    const evHtml = evs.map((e,idx) => {
+      // Find original index in events[key] (unfiltered) so edit/delete targets correct item
+      const origIdx = events[key].indexOf(e);
+      return `<div class="cal-event ${e.brand}" onclick="editEvent('${key}',${origIdx});event.stopPropagation();"><div class="guest">⭐ ${e.guest}</div><div class="time">⏰ ${e.time}</div><div class="meta">Op: <b>${e.operator}</b></div><div class="meta">Host: <b>${e.host}</b></div></div>`;
+    }).join('');
     html += `<div class="cal-cell ${isToday?'today':''}" onclick="addEventOn('${key}')"><div class="date">${d}</div>${evHtml}</div>`;
   }
   const total = startDay + daysInMonth;
@@ -2599,11 +2634,45 @@ async function addEventOn(key){
 function addEvent(){ addEventOn(`${calY}-${String(calM+1).padStart(2,'0')}-01`); }
 async function editEvent(key,idx){
   const ev = events[key][idx];
-  if (confirm(`Hapus event "${ev.guest}" di ${key}?`)){
+  if (!ev) return;
+  const action = prompt(`Event: ${ev.guest} · ${ev.time} · ${ev.brand}\n\nKetik salah satu:\n  edit   → edit Operator & Host\n  hapus  → hapus event ini\n  (kosongkan atau cancel untuk batal)`, 'edit');
+  if (!action) return;
+  const act = action.trim().toLowerCase();
+  if (act === 'hapus' || act === 'delete' || act === 'del'){
+    if (!confirm(`Yakin hapus event "${ev.guest}" di ${key}?`)) return;
     if (ev._id) await dbDeleteEvent(ev._id);
     events[key].splice(idx,1); if (!events[key].length) delete events[key];
     renderCal();
+    return;
   }
+  if (act !== 'edit') return;
+  // Edit flow: prompt sequentially for Guest, Time, Operator, Host, Brand
+  const newGuest = prompt('Guest / Bintang Tamu:', ev.guest || '');
+  if (newGuest === null) return;
+  const newTime = prompt('Jam (contoh: 19:00-21:00):', ev.time || '');
+  if (newTime === null) return;
+  const newOperator = prompt('Operator (Op):', ev.operator || '');
+  if (newOperator === null) return;
+  const newHost = prompt('Host:', ev.host || '');
+  if (newHost === null) return;
+  const newBrand = prompt('Brand (scora / glamera / senne):', ev.brand || 'scora');
+  if (newBrand === null) return;
+  const brandLc = newBrand.trim().toLowerCase();
+  if (!['scora','glamera','senne'].includes(brandLc)){ alert('Brand harus: scora, glamera, atau senne'); return; }
+  // Update local state
+  ev.guest = newGuest.trim() || 'TBC';
+  ev.time = newTime.trim() || 'TBC';
+  ev.operator = newOperator.trim() || '-';
+  ev.host = newHost.trim() || 'TBD';
+  ev.brand = brandLc;
+  // Sync to Supabase
+  if (ev._id){
+    await dbUpdateEvent(ev._id, {
+      guest: ev.guest, event_time: ev.time,
+      operator: ev.operator, host: ev.host, brand: ev.brand
+    });
+  }
+  renderCal();
 }
 renderCal();
 </script>
