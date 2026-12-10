@@ -272,7 +272,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.4</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.5</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -663,7 +663,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.4 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🔍 Metric cards platform filter</div>
+  <div class="footer">Prototype v1.5 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🔧 Shopee watch time fixed</div>
 </div>
 
 <script>
@@ -1151,10 +1151,18 @@ function parseShopeePct(s){
   return parseFloat(String(s).replace('%','').replace(/\./g,'').replace(/,/g,'.')) || 0;
 }
 function parseShopeeDuration(s){
+  // Returns MINUTES (legacy — used for session/live broadcast duration)
   if (!s || s === '-') return 0;
   const m = String(s).match(/(?:(\d+)j)?(?:(\d+)m)?(?:(\d+)d)?/);
   if (!m) return 0;
   return (parseInt(m[1])||0)*60 + (parseInt(m[2])||0) + (parseInt(m[3])||0)/60;
+}
+function parseShopeeDurationSec(s){
+  // Returns SECONDS — for viewer watch time ("Rata-rata durasi ditonton" e.g. "1m4d" = 64s, "49d" = 49s)
+  if (!s || s === '-') return 0;
+  const m = String(s).match(/(?:(\d+)j)?(?:(\d+)m)?(?:(\d+)d)?/);
+  if (!m) return 0;
+  return (parseInt(m[1])||0)*3600 + (parseInt(m[2])||0)*60 + (parseInt(m[3])||0);
 }
 function parseShopeeDate(s){
   const m = String(s).match(/(\d{2})-(\d{2})-(\d{4})/);
@@ -1336,13 +1344,16 @@ async function parseShopeeFile(f){
   if (missing.length) throw new Error('kolom hilang: '+missing.join(', '));
   const date = parseShopeeDate(data[idx['Periode Data']]);
   if (!date) throw new Error('tanggal (Periode Data) tidak terbaca');
+  // Watch time column: prefer 'Rata-rata durasi ditonton' (viewer watch time); fallback to Livestream duration kalau ga ada
+  const watchCol = ['Rata-rata durasi ditonton','Rata-Rata Durasi Ditonton','Rata-rata durasi Ditonton'].find(h => h in idx);
+  const watchSec = watchCol ? parseShopeeDurationSec(data[idx[watchCol]]) : 0;
   const agg = {
     gmv: parseShopeeRp(data[idx['Penjualan(Pesanan Dibuat)']]),
     orders: parseShopeeNum(data[idx['Pesanan(Pesanan Dibuat)']]),
     items: parseShopeeNum(data[idx['Produk Terjual(Pesanan Dibuat)']]),
     views: parseShopeeNum(data[idx['Penonton']]),
     imp: parseShopeeNum(data[idx['Dilihat']]),
-    avgDur: parseShopeeDuration(data[idx['Rata-rata durasi Livestream']]),
+    avgDur: watchSec, // SECONDS — viewer watch time per view (consistent with TikTok)
     avgAov: parseShopeeRp(data[idx['Nilai Penjualan per Pesanan(Pesanan Dibuat)']]),
     avgGpm: parseShopeeRp(data[idx['Penjualan per mil(Pesanan Dibuat)']]),
     ctr: parseShopeePct(data[idx['Persentase Klik']]),
