@@ -303,7 +303,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.16</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.17</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -708,7 +708,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.16 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📋 Google Sheets auto-sync for Kalender Collab</div>
+  <div class="footer">Prototype v1.17 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📋 GSheets sync + smart header scan + approval filter</div>
 </div>
 
 <script>
@@ -884,40 +884,63 @@ function normalizeGsheetUrl(url){
   return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
 }
 // Parse CSV from Google Sheets into events array
+// Scan for header row (contains "Nama Brand") — skip title/description rows above
 function parseGsheetCSV(csvText){
-  const lines = csvText.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) throw new Error('Sheet kosong atau header missing');
-  const headers = parseCSVLine(lines[0]).map(h => h.trim());
+  const allLines = csvText.split(/\r?\n/);
+  if (allLines.length < 2) throw new Error('Sheet kosong');
+  // Scan first 40 rows for header
+  let headerIdx = -1, headers = [];
+  for (let i = 0; i < Math.min(allLines.length, 40); i++){
+    const row = parseCSVLine(allLines[i]).map(h => h.trim());
+    if (row.some(h => h.toLowerCase() === 'nama brand' || h.toLowerCase() === 'brand')){
+      headerIdx = i;
+      headers = row;
+      break;
+    }
+  }
+  if (headerIdx < 0) throw new Error('Header row "Nama Brand" ga ketemu dalam 40 baris pertama sheet');
   const idx = {};
   headers.forEach((h, i) => { idx[h.toLowerCase()] = i; });
   const getCol = cands => {
-    for (const c of cands){ if (c.toLowerCase() in idx) return idx[c.toLowerCase()]; }
+    for (const c of cands){
+      const key = c.toLowerCase().trim();
+      if (key in idx) return idx[key];
+    }
     return -1;
   };
   const COL = {
-    brand: ['Nama Brand', 'Brand'],
-    guest: ['Nama KOL', 'Guest', 'KOL', 'Bintang Tamu', 'Nama Tamu'],
-    date:  ['Tanggal Live', 'Date', 'Tanggal'],
-    time:  ['Jam Live', 'Time', 'Jam'],
-    op:    ['POC Onsite', 'Operator', 'Op'],
-    host:  ['Host', 'Nama Host']
+    brand:    ['Nama Brand', 'Brand'],
+    guest:    ['Nama KOL', 'Guest', 'KOL', 'Bintang Tamu', 'Nama Tamu'],
+    date:     ['Tanggal Live', 'Date', 'Tanggal'],
+    time:     ['Jam Live', 'Time', 'Jam'],
+    op:       ['POC Onsite Livestream Ops', 'POC Onsite Livestream Mgr', 'POC Onsite', 'Operator', 'Op'],
+    host:     ['Host', 'Nama Host'],
+    approval: ['Approval Ecomm Live Team', 'Approval Ecomm Specialist', 'Approval', 'Status Approval']
   };
   const cBrand = getCol(COL.brand), cGuest = getCol(COL.guest),
         cDate  = getCol(COL.date),  cTime  = getCol(COL.time),
-        cOp    = getCol(COL.op),    cHost  = getCol(COL.host);
+        cOp    = getCol(COL.op),    cHost  = getCol(COL.host),
+        cApproval = getCol(COL.approval);
   if (cBrand < 0 || cDate < 0){
     throw new Error('Kolom wajib ga ketemu. Minimal butuh: "Nama Brand" + "Tanggal Live"');
   }
   const events = [];
-  let skipped = 0;
-  for (let i = 1; i < lines.length; i++){
-    const row = parseCSVLine(lines[i]);
+  let skipped = 0, skippedNotApproved = 0, skippedBrand = 0, skippedDate = 0;
+  for (let i = headerIdx + 1; i < allLines.length; i++){
+    const line = allLines[i];
+    if (!line.trim()) continue;
+    const row = parseCSVLine(line);
     const brandRaw = String(row[cBrand] || '').trim();
     if (!brandRaw) continue;
     const brand = MY_BRANDS.find(b => brandRaw.toLowerCase() === b.toLowerCase());
-    if (!brand){ skipped++; continue; }
+    if (!brand){ skippedBrand++; skipped++; continue; }
+    // Filter by approval — only show approved events (if approval column exists)
+    if (cApproval >= 0){
+      const approval = String(row[cApproval] || '').trim().toLowerCase();
+      if (approval && !approval.startsWith('approv')){ skippedNotApproved++; skipped++; continue; }
+    }
     const date = normalizeDate(row[cDate]);
-    if (!date){ skipped++; continue; }
+    if (!date){ skippedDate++; skipped++; continue; }
     events.push({
       brand: brand.toLowerCase(),
       date,
@@ -927,7 +950,7 @@ function parseGsheetCSV(csvText){
       host:  (cHost  >= 0 ? String(row[cHost]  || '').trim() : '') || 'TBD'
     });
   }
-  return { events, skipped };
+  return { events, skipped, skippedBrand, skippedNotApproved, skippedDate };
 }
 // Main refresh function
 async function refreshFromGsheet(){
@@ -949,8 +972,13 @@ async function refreshFromGsheet(){
     if (!resp.ok) throw new Error(`HTTP ${resp.status} — pastikan sheet di-share "Anyone with link" atau di-publish to web`);
     const csvText = await resp.text();
     if (csvText.includes('<HTML') || csvText.includes('<!DOCTYPE')) throw new Error('Response bukan CSV. Sheet mungkin private atau URL salah');
-    const { events: parsed, skipped } = parseGsheetCSV(csvText);
-    if (!parsed.length){ status.innerHTML = '<span style="color:var(--warn)">⚠️ 0 events ter-parse. Cek format sheet & kolom.</span>'; btn.textContent = '🔄'; btn.disabled = false; return; }
+    const { events: parsed, skipped, skippedBrand, skippedNotApproved, skippedDate } = parseGsheetCSV(csvText);
+    const detailParsed = parseGsheetCSV(csvText);
+    if (!parsed.length){ 
+      const detail = `(di-skip: ${detailParsed.skippedBrand||0} brand di luar scope · ${detailParsed.skippedNotApproved||0} belum approved · ${detailParsed.skippedDate||0} tanggal invalid)`;
+      status.innerHTML = `<span style="color:var(--warn)">⚠️ 0 events ter-parse ${detail}. Cek sheet struktur.</span>`; 
+      btn.textContent = '🔄'; btn.disabled = false; return; 
+    }
     // Save URL to Supabase (shared with other users)
     await saveGsheetUrl(url);
     // Clear old file-origin events (keep manual)
@@ -973,7 +1001,8 @@ async function refreshFromGsheet(){
     if (topMonth){ const [y,m] = topMonth[0].split('-'); calY = parseInt(y); calM = parseInt(m)-1; }
     renderCal();
     const monthStr = Object.entries(monthly).sort().map(([k,v]) => `${k}: ${v}`).join(' · ');
-    status.innerHTML = `<span style="color:var(--good)">✅ Loaded <b>${parsed.length} events</b> dari Google Sheets (${monthStr}) · ☁️ synced to all users${skipped?' · '+skipped+' row di-skip (brand di luar scope / tanggal invalid)':''}</span>`;
+    const skipDetail = skipped ? ` · ${skipped} row di-skip (${skippedBrand||0} brand lain, ${skippedNotApproved||0} not approved, ${skippedDate||0} tanggal invalid)` : '';
+    status.innerHTML = `<span style="color:var(--good)">✅ Loaded <b>${parsed.length} events</b> dari Google Sheets (${monthStr}) · ☁️ synced to all users${skipDetail}</span>`;
   } catch(err){
     status.innerHTML = `<span style="color:var(--bad)">❌ ${err.message}</span>`;
   } finally {
@@ -3435,11 +3464,17 @@ function toggleBrandFilter(brand){
   renderCal();
 }
 
+// Month name map (English + Indonesian, lowercased, short + long variants)
+const MONTH_NAME_MAP = {
+  jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11,
+  january:0,february:1,march:2,april:3,june:5,july:6,august:7,september:8,october:9,november:10,december:11,
+  mei:4,ags:7,agt:7,okt:9,des:11,
+  januari:0,februari:1,maret:2,juni:5,juli:6,agustus:7,oktober:9,desember:11
+};
 function normalizeDate(v){
   if (v == null || v === '') return null;
   // Date object (from cellDates:true)
   if (v instanceof Date){
-    // Use local date parts to avoid timezone shift
     const y = v.getFullYear(), m = String(v.getMonth()+1).padStart(2,'0'), d = String(v.getDate()).padStart(2,'0');
     return `${y}-${m}-${d}`;
   }
@@ -3452,6 +3487,7 @@ function normalizeDate(v){
     return `${y}-${mo}-${da}`;
   }
   const s = String(v).trim();
+  if (!s) return null;
   // ISO format: YYYY-MM-DD
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
@@ -3460,6 +3496,22 @@ function normalizeDate(v){
   if (m){
     let yr = parseInt(m[3]); if (yr < 100) yr += 2000;
     return `${yr}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  }
+  // "30 May" or "5 June 2026" or "30 Mei" (day month [year])
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]+)(?:[,\s]+(\d{4}))?$/);
+  if (m){
+    const mon = MONTH_NAME_MAP[m[2].toLowerCase()] ?? MONTH_NAME_MAP[m[2].toLowerCase().slice(0,3)];
+    if (mon == null) return null;
+    const year = m[3] ? parseInt(m[3]) : new Date().getFullYear();
+    return `${year}-${String(mon+1).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
+  }
+  // "May 30" or "May 30, 2026" (month day [year])
+  m = s.match(/^([A-Za-z]+)\s+(\d{1,2})(?:[,\s]+(\d{4}))?$/);
+  if (m){
+    const mon = MONTH_NAME_MAP[m[1].toLowerCase()] ?? MONTH_NAME_MAP[m[1].toLowerCase().slice(0,3)];
+    if (mon == null) return null;
+    const year = m[3] ? parseInt(m[3]) : new Date().getFullYear();
+    return `${year}-${String(mon+1).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`;
   }
   return null;
 }
