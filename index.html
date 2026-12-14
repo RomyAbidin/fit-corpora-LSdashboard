@@ -218,6 +218,15 @@
   .rank-row .rank.top{color:var(--accent)}
   .rank-row .sold{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
   .rank-row .gmv{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+  .top-prod-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
+  .top-prod-row:last-child{border-bottom:none}
+  .top-prod-row .rank{font-weight:800;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;min-width:24px;font-size:14px;flex:0 0 auto;padding-top:2px}
+  .top-prod-row .rank.top{color:var(--accent)}
+  .top-prod-row .prod-info{flex:1;min-width:0}
+  .top-prod-row .prod-name{font-weight:600;color:var(--text);margin-bottom:5px;line-height:1.3;word-wrap:break-word}
+  .top-prod-row .prod-metrics{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .top-prod-row .prod-metrics b{color:var(--text)}
+  .top-prod-row .brand-badge{background:var(--panel);color:var(--muted);padding:1px 6px;border-radius:3px;font-size:9px;margin-left:6px;font-weight:600;letter-spacing:.03em}
   .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px}
   .cal-nav{display:flex;gap:8px;align-items:center}
   .cal-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px}
@@ -272,7 +281,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.6</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.9</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -597,15 +606,20 @@
   <div class="seg" id="s4">
     <div class="seg-title"><span class="badge">04</span><h2 style="margin:0">Top 10 Selling Product</h2></div>
     <div class="toolbar">
-      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">Best seller per platform — MTD</div>
+      <div class="label" style="color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px">Best seller per platform</div>
       <select class="brand-select" id="topBrand">
         <option value="all">📊 All Brands</option>
         <option value="scora">Scora</option>
         <option value="glamera">Glamera</option>
         <option value="senne">Senne</option>
       </select>
-      <label class="mini-upload">📄 Upload Excel<input type="file" id="topFile" accept=".xlsx,.xls,.csv" style="display:none"></label>
-      <span id="topStatus" style="font-size:11px;color:var(--muted)"></span>
+      <select class="brand-select" id="topPeriodView" title="Filter periode yang ditampilkan"></select>
+    </div>
+    <div class="toolbar" style="margin-top:8px;padding:10px 14px;background:var(--panel2);border-radius:8px;border:1px dashed var(--line);flex-wrap:wrap;gap:8px">
+      <div class="label" style="color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;flex:0">📤 Upload untuk periode:</div>
+      <select class="brand-select" id="topPeriodUpload" title="Periode data file yang mau di-upload"></select>
+      <label class="mini-upload">📄 Upload Excel (multi)<input type="file" id="topFile" accept=".xlsx,.xls,.csv" multiple style="display:none"></label>
+      <span id="topStatus" style="font-size:11px;color:var(--muted);flex:1 1 100%;margin-top:4px"></span>
     </div>
     <div class="split">
       <div class="platform-box">
@@ -663,7 +677,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.6 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🌐 Shopee parser bilingual (ID+EN)</div>
+  <div class="footer">Prototype v1.9 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📅 Top Selling period selector</div>
 </div>
 
 <script>
@@ -819,7 +833,8 @@ async function loadAllFromSupabase(){
       dbLoadTargets(),
       dbLoadPerformance(),
       dbLoadTrafficSources(),
-      dbLoadEvents()
+      dbLoadEvents(),
+      typeof dbLoadTopProducts === 'function' ? dbLoadTopProducts() : Promise.resolve()
     ]);
     console.log('✅ Supabase data loaded');
     // Re-render everything
@@ -830,6 +845,7 @@ async function loadAllFromSupabase(){
     if (typeof renderS1 === 'function') renderS1();
     if (typeof renderS2 === 'function') renderS2();
     if (typeof renderCal === 'function') renderCal();
+    if (typeof renderTopReal === 'function') renderTopReal();
   } catch(e){ console.error('loadAll error:', e); }
 }
 
@@ -2716,7 +2732,228 @@ function renderSchedule(){
 }
 // Jadwal Host segment removed (v1.1) — schedule module disabled
 
-// ========= SEGMENT 4: Top Products =========
+// ========= SEGMENT 4: Top Products (REAL DATA via Supabase) =========
+const topProductsStore = [];
+
+async function dbSaveTopProducts(products){
+  if (!products.length) return 0;
+  let saved = 0;
+  for (let i = 0; i < products.length; i += 500){
+    const chunk = products.slice(i, i+500);
+    const { error } = await sb.from('top_products').upsert(chunk, { onConflict: 'brand,platform,product_id,session_id' });
+    if (error){ console.error('saveTopProducts:', error); return saved; }
+    saved += chunk.length;
+  }
+  return saved;
+}
+
+async function dbLoadTopProducts(){
+  const { data, error } = await sb.from('top_products').select('*');
+  if (error){ console.error('loadTopProducts:', error); return; }
+  topProductsStore.length = 0;
+  for (const r of data) topProductsStore.push(r);
+}
+
+// TikTok product file parser
+// Filename: {brand}official_{sessionId}_product.xlsx
+async function parseTikTokProductFile(f, periodMonth){
+  const buf = await f.arrayBuffer();
+  const wb = XLSX.read(new Uint8Array(buf), {type:'array'});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+  if (!rows.length) throw new Error('file kosong');
+  const headers = (rows[0] || []).map(h => String(h || '').trim());
+  const COL_TP = {
+    id:        ['Product ID', 'Product Id', 'ID Produk'],
+    name:      ['Product name', 'Product Name', 'Nama Produk'],
+    gmv:       ['Attributed GMV', 'GMV', 'Attributed Sales'],
+    sold:      ['Attributed items sold', 'Attributed Items Sold', 'Items Sold', 'Terjual'],
+    customers: ['Customers', 'Buyers', 'Pelanggan'],
+    orders:    ['Attributed orders', 'Attributed Orders', 'Orders', 'Pesanan'],
+    imp:       ['Product Impressions', 'Impressions', 'Impresi Produk'],
+    ctr:       ['CTR', 'Persentase Klik'],
+    atc:       ['Added to cart', 'Added to Cart', 'Add to cart', 'ATC', 'Tambah ke Keranjang'],
+    ctor:      ['CTOR'],
+    gpm:       ['Watch GPM', 'Show GPM', 'GPM'],
+    clicks:    ['Product Clicks', 'Clicks', 'Klik Produk']
+  };
+  const idx = {};
+  headers.forEach((h,i) => { idx[h] = i; });
+  const getCol = key => {
+    for (const name of COL_TP[key]) if (name in idx) return idx[name];
+    return -1;
+  };
+  if (getCol('id') < 0) throw new Error('kolom "Product ID" ga ketemu');
+  if (getCol('name') < 0) throw new Error('kolom "Product name" ga ketemu');
+  // Brand + session from filename
+  const fname = f.name;
+  const fm = fname.match(/^([a-zA-Z]+?)(?:official)?_(\d+)_product/i);
+  let brand = null, sessionId = null;
+  if (fm){
+    const dBrand = fm[1].toLowerCase();
+    sessionId = fm[2];
+    for (const b of MY_BRANDS){
+      if (dBrand.includes(b.toLowerCase())) { brand = b; break; }
+    }
+  }
+  if (!brand) brand = detectBrand(fname);
+  if (!brand) throw new Error('brand ga ke-detect dari filename (expected: {brand}official_{sessionId}_product.xlsx)');
+  if (!MY_BRANDS.includes(brand)) throw new Error('brand "'+brand+'" di luar scope');
+  if (!sessionId){
+    sessionId = 'f_' + Math.abs(fname.split('').reduce((a,c)=>a*31+c.charCodeAt(0),0)).toString(36);
+  }
+  const num = (v, fn=parseFloat) => { const n = fn(String(v||'').replace(/[,\s]/g,'')); return isNaN(n) ? 0 : n; };
+  const products = [];
+  for (let r = 1; r < rows.length; r++){
+    const row = rows[r] || [];
+    const pid = String(row[getCol('id')] || '').trim();
+    if (!pid) continue;
+    const pname = String(row[getCol('name')] || '').trim();
+    if (!pname) continue;
+    products.push({
+      brand, platform: 'TikTok',
+      product_id: pid, session_id: sessionId,
+      period_month: periodMonth,
+      product_name: pname,
+      items_sold: num(row[getCol('sold')], parseInt),
+      gmv: num(row[getCol('gmv')]),
+      customers: num(row[getCol('customers')], parseInt),
+      atc: num(row[getCol('atc')], parseInt),
+      impressions: num(row[getCol('imp')], parseInt),
+      product_clicks: num(row[getCol('clicks')], parseInt),
+      gpm: num(row[getCol('gpm')]),
+      ctr: num(row[getCol('ctr')]),
+      ctor: num(row[getCol('ctor')])
+    });
+  }
+  return { brand, sessionId, products };
+}
+
+async function handleTopFiles(files){
+  const statusEl = document.getElementById('topStatus');
+  const periodEl = document.getElementById('topPeriodUpload');
+  const period = periodEl?.value || new Date().toISOString().slice(0,7);
+  const periodLabel = period.split('-').length === 2 ? `${MONTH_NAMES_FULL[parseInt(period.split('-')[1])-1]} ${period.split('-')[0]}` : period;
+  statusEl.innerHTML = `⏳ Processing ${files.length} file(s) untuk periode <b>${periodLabel}</b>...`;
+  const results = [];
+  for (const f of files){
+    try {
+      const { brand, sessionId, products } = await parseTikTokProductFile(f, period);
+      if (!canUploadBrand(brand)){
+        results.push(`⛔ ${f.name}: akses ditolak — cuma boleh ${(currentUser?.allowedBrands||[]).join('/')}, file ini ${brand}`);
+        continue;
+      }
+      if (!products.length){
+        results.push(`⚠️ ${f.name}: 0 products ter-parse`);
+        continue;
+      }
+      // Dedupe local store by brand+session+period
+      for (let i = topProductsStore.length-1; i >= 0; i--){
+        const p = topProductsStore[i];
+        if (p.brand === brand && p.session_id === sessionId && p.platform === 'TikTok' && p.period_month === period) topProductsStore.splice(i, 1);
+      }
+      topProductsStore.push(...products);
+      const saved = await dbSaveTopProducts(products);
+      results.push(`✅ ${f.name}: ${brand}/TikTok · ${periodLabel} · session ...${sessionId.slice(-8)} — ${products.length} products ${saved===products.length?'☁️ synced':'⚠ partial ('+saved+'/'+products.length+')'}`);
+    } catch(err){
+      results.push(`❌ ${f.name}: ${err.message}`);
+    }
+  }
+  statusEl.innerHTML = `<b>Periode upload: ${periodLabel}</b><br>` + results.join('<br>');
+  renderTopReal();
+}
+
+function aggregateTopProducts(brandFilter, platform, periodFilter){
+  const filtered = topProductsStore.filter(p => 
+    (brandFilter === 'all' || String(p.brand).toLowerCase() === String(brandFilter).toLowerCase()) && 
+    p.platform === platform &&
+    (periodFilter === 'all' || !periodFilter || p.period_month === periodFilter)
+  );
+  const byProduct = {};
+  for (const p of filtered){
+    const key = p.product_id;
+    if (!byProduct[key]){
+      byProduct[key] = {
+        product_name: p.product_name, brand: p.brand,
+        items_sold: 0, gmv: 0, customers: 0, atc: 0,
+        impressions: 0, product_clicks: 0, orders_sum: 0
+      };
+    }
+    const agg = byProduct[key];
+    agg.items_sold += Number(p.items_sold) || 0;
+    agg.gmv += Number(p.gmv) || 0;
+    agg.customers += Number(p.customers) || 0;
+    agg.atc += Number(p.atc) || 0;
+    agg.impressions += Number(p.impressions) || 0;
+    agg.product_clicks += Number(p.product_clicks) || 0;
+  }
+  for (const k of Object.keys(byProduct)){
+    const a = byProduct[k];
+    // CTR = clicks / impressions (weighted via totals)
+    a.ctr = a.impressions ? (a.product_clicks / a.impressions) : 0;
+    // CTOR = customers / clicks (weighted via totals)
+    a.ctor = a.product_clicks ? (a.customers / a.product_clicks) : 0;
+  }
+  return Object.values(byProduct).sort((x,y) => y.gmv - x.gmv).slice(0, 10);
+}
+
+function renderTopList(products, containerId, platformLabel){
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!products.length){
+    el.innerHTML = `<div class="empty-state" style="padding:20px;margin:0"><b>Belum ada data ${platformLabel}</b>Upload file product report untuk platform ini</div>`;
+    return;
+  }
+  el.innerHTML = products.map((p,i) => {
+    const ctrPct = (p.ctr * 100).toFixed(2);
+    const ctorPct = (p.ctor * 100).toFixed(2);
+    const nameClean = p.product_name.length > 70 ? p.product_name.slice(0, 67) + '…' : p.product_name;
+    const brandBadge = `<span class="brand-badge">${p.brand}</span>`;
+    return `<div class="top-prod-row"><div class="rank ${i<3?'top':''}">${i+1}</div>
+      <div class="prod-info">
+        <div class="prod-name" title="${(p.product_name || '').replace(/"/g,'&quot;')}">${nameClean}${brandBadge}</div>
+        <div class="prod-metrics">
+          <span>📦 <b>${p.items_sold.toLocaleString('id-ID')}</b> pcs</span>
+          <span>💰 <b>${fmtIDR(p.gmv)}</b></span>
+          <span>🛒 ATC: <b>${p.atc.toLocaleString('id-ID')}</b></span>
+          <span>👆 CTR: <b>${ctrPct}%</b></span>
+          <span>🎯 CTOR: <b>${ctorPct}%</b></span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderTopReal(){
+  const sel = document.getElementById('topBrand')?.value || 'all';
+  const periodSel = document.getElementById('topPeriodView')?.value || 'all';
+  const ttkList = aggregateTopProducts(sel, 'TikTok', periodSel);
+  const spList = aggregateTopProducts(sel, 'Shopee', periodSel);
+  renderTopList(ttkList, 'ttkList', 'TikTok');
+  renderTopList(spList, 'spList', 'Shopee');
+}
+
+// Populate period dropdowns (upload + view)
+function populateTopPeriods(){
+  const now = new Date();
+  const opts = [];
+  for (let offset = -6; offset <= 6; offset++){
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = `${MONTH_NAMES_FULL[d.getMonth()]} ${d.getFullYear()}`;
+    opts.push({ym, label, isCurrent: offset === 0});
+  }
+  const uploadSel = document.getElementById('topPeriodUpload');
+  if (uploadSel && !uploadSel.options.length){
+    uploadSel.innerHTML = opts.map(o => `<option value="${o.ym}"${o.isCurrent?' selected':''}>${o.label}</option>`).join('');
+  }
+  const viewSel = document.getElementById('topPeriodView');
+  if (viewSel && !viewSel.options.length){
+    viewSel.innerHTML = '<option value="all">📅 All Time</option>' + opts.map(o => `<option value="${o.ym}"${o.isCurrent?' selected':''}>${o.label}</option>`).join('');
+  }
+}
+
+// Legacy mock data retained for backward compat only (not displayed anymore)
 const topData = {
   all: {
     ttk:[['Scora Glow Serum 30ml',1842,89.4],['Glamera Lip Tint Rose',1520,68.4],['Senne Hair Mask 200ml',1205,57.8],['Scora Sunscreen SPF50',980,44.1],['Glamera Cushion N03',845,38.0],['Senne Shampoo 400ml',720,32.4],['Scora Toner Hydrating',612,27.5],['Glamera Mascara Black',540,24.3],['Senne Conditioner 400ml',478,21.5],['Scora Eye Cream 15ml',412,18.5]],
@@ -2738,22 +2975,15 @@ const topData = {
 function renderTop(list, containerId){
   document.getElementById(containerId).innerHTML = list.map((r,i) => `<div class="rank-row"><div class="rank ${i<3?'top':''}">${i+1}</div><div>${r[0]}</div><div class="sold">${r[1].toLocaleString('id-ID')} pcs</div><div class="gmv">Rp ${r[2].toFixed(1)} Jt</div></div>`).join('');
 }
-renderTop(topData.all.ttk,'ttkList'); renderTop(topData.all.sp,'spList');
-document.getElementById('topBrand').addEventListener('change', e => {
-  const d = topData[e.target.value]; renderTop(d.ttk,'ttkList'); renderTop(d.sp,'spList');
-});
-document.getElementById('topFile').addEventListener('change', ev => {
+// Initial render — empty state until data loaded from Supabase
+populateTopPeriods();
+renderTopReal();
+document.getElementById('topBrand').addEventListener('change', renderTopReal);
+document.getElementById('topPeriodView').addEventListener('change', renderTopReal);
+document.getElementById('topFile').addEventListener('change', async ev => {
   if (!ev.target.files.length) return;
-  const f = ev.target.files[0];
-  const r = new FileReader();
-  r.onload = e => {
-    try {
-      const wb = XLSX.read(new Uint8Array(e.target.result),{type:'array'});
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      document.getElementById('topStatus').innerHTML = `✅ ${f.name} — ${rows.length} baris`;
-    } catch(err){ document.getElementById('topStatus').innerHTML = `❌ ${err.message}`; }
-  };
-  r.readAsArrayBuffer(f);
+  await handleTopFiles(Array.from(ev.target.files));
+  ev.target.value = ''; // allow re-upload of same file
 });
 
 // ========= SEGMENT 5: Calendar =========
