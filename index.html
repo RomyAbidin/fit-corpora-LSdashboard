@@ -301,7 +301,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.12</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.14</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -697,7 +697,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.12 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🏷️ Traffic brand picker modal</div>
+  <div class="footer">Prototype v1.14 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📊 Traffic 4-metric distribution (Imp/GMV/Views/GPM)</div>
 </div>
 
 <script>
@@ -2482,28 +2482,213 @@ function renderS2(){
     ${prev ? ` vs Previous: <b style="color:var(--text)">${dates[dates.length-2]}</b>` : ' <span class="tag">upload 2+ hari untuk comparison</span>'}
   </div>`;
 
-  html += '<div style="margin-bottom:14px"><div style="font-weight:600;margin-bottom:10px;font-size:13px">Distribusi Impression per Main Source</div>';
-  for (const m of mainSources){
-    const pctNow = totalImp ? (latestG[m].imp/totalImp*100) : 0;
-    const pctPrev = prev && prevTotalImp && prevG[m] ? (prevG[m].imp/prevTotalImp*100) : 0;
-    const delta = pctNow - pctPrev;
-    const deltaStr = prev ? (delta>0?'↑ +':'↓ ')+Math.abs(delta).toFixed(1)+'pp' : '';
-    const deltaCls = delta>0 ? 'up' : delta<0 ? 'down' : 'flat';
-    html += `<div class="source-bar">
-      <div class="lbl">${m}</div>
-      <div class="tr">${prev?`<div class="prev" style="width:${pctPrev}%"></div>`:''}<div class="now" style="width:${pctNow}%"></div></div>
-      <div class="pct ${deltaCls}">${pctNow.toFixed(1)}% ${deltaStr}</div>
-    </div>`;
+  // ==== 4-METRIC DISTRIBUTION CHARTS ====
+  // Compute weighted GPM per main source (GPM = Rp/mille = GMV*1000/imp, weighted by impression)
+  function weightedGpmFor(sourceData){
+    let sumGmv = 0, sumImp = 0;
+    for (const s of sourceData.subs){
+      if (s.imp){ sumGmv += (s.gmv||0); sumImp += s.imp; }
+    }
+    return sumImp ? (sumGmv/sumImp*1000) : 0;
   }
-  html += '</div>';
+  const totalGmvForDist = Object.values(latestG).reduce((s,x)=>s+x.gmv, 0);
+  const totalViewsForDist = Object.values(latestG).reduce((s,x)=>s+x.views, 0);
+  const prevTotalGmv = prev ? Object.values(prevG).reduce((s,x)=>s+x.gmv, 0) : 0;
+  const prevTotalViews = prev ? Object.values(prevG).reduce((s,x)=>s+x.views, 0) : 0;
 
-  // Detail table
-  html += '<div style="margin-top:20px"><div style="font-weight:600;margin-bottom:10px;font-size:13px">Detail per Sub Source — Hari terbaru</div>';
-  html += '<table><thead><tr><th>Main Source</th><th>Sub Source</th><th style="text-align:right">Impressions</th><th style="text-align:right">Views</th><th style="text-align:right">GMV</th><th style="text-align:right">CTR</th><th style="text-align:right">CTOR</th></tr></thead><tbody>';
-  for (const r of latest){
-    html += `<tr><td><b>${r.main}</b></td><td style="color:var(--muted)">${r.sub||'—'}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtNum(r.imp)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtNum(r.views)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmtIDR(r.gmv)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${r.ctr.toFixed(2)}%</td><td style="text-align:right;font-variant-numeric:tabular-nums">${r.ctor.toFixed(2)}%</td></tr>`;
+  // Build ranked bar chart for one metric
+  function renderDistCard(metric, label, icon){
+    const rows = Object.entries(latestG).map(([name, data]) => {
+      let value = 0, prevValue = 0;
+      switch(metric){
+        case 'imp':   value = data.imp;   prevValue = prevG[name]?.imp   || 0; break;
+        case 'gmv':   value = data.gmv;   prevValue = prevG[name]?.gmv   || 0; break;
+        case 'views': value = data.views; prevValue = prevG[name]?.views || 0; break;
+        case 'gpm':   value = weightedGpmFor(data); prevValue = prevG[name] ? weightedGpmFor(prevG[name]) : 0; break;
+      }
+      return { name, value, prevValue };
+    }).filter(r => r.value > 0);
+    rows.sort((a,b) => b.value - a.value);
+    if (!rows.length){
+      return `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px">
+        <div style="font-weight:700;font-size:12px;margin-bottom:8px;color:var(--text)">${icon} ${label}</div>
+        <div style="color:var(--muted);font-size:11px;font-style:italic;text-align:center;padding:10px">Belum ada data</div>
+      </div>`;
+    }
+    const maxVal = rows[0].value;
+    const useShare = (metric === 'imp' || metric === 'gmv' || metric === 'views');
+    const totalCur = metric === 'imp' ? totalImp : metric === 'gmv' ? totalGmvForDist : metric === 'views' ? totalViewsForDist : 0;
+    const totalPrev = metric === 'imp' ? prevTotalImp : metric === 'gmv' ? prevTotalGmv : metric === 'views' ? prevTotalViews : 0;
+    let out = `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px">
+      <div style="font-weight:700;font-size:12px;margin-bottom:10px;color:var(--text)">${icon} ${label}</div>`;
+    for (const r of rows.slice(0, 7)){
+      const share = useShare && totalCur ? (r.value/totalCur*100) : 0;
+      const shareP = useShare && totalPrev && r.prevValue ? (r.prevValue/totalPrev*100) : 0;
+      const barW = useShare ? share : (maxVal ? (r.value/maxVal*100) : 0);
+      let rightLbl, deltaLbl = '', deltaCls = 'flat';
+      if (useShare){
+        rightLbl = `${share.toFixed(1)}%`;
+        if (prev && shareP){
+          const d = share - shareP;
+          deltaLbl = (d>0?'↑+':'↓')+Math.abs(d).toFixed(1)+'pp';
+          deltaCls = d>0?'up':d<0?'down':'flat';
+        }
+      } else {
+        // GPM: show absolute Rp value
+        rightLbl = fmtIDR(r.value);
+        if (prev && r.prevValue){
+          const d = r.value - r.prevValue;
+          const pct = r.prevValue ? (d/r.prevValue*100) : 0;
+          deltaLbl = (d>0?'↑+':'↓')+Math.abs(pct).toFixed(0)+'%';
+          deltaCls = d>0?'up':d<0?'down':'flat';
+        }
+      }
+      out += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px">
+        <div style="width:100px;color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${r.name}">${r.name}</div>
+        <div style="flex:1;height:14px;background:var(--line);border-radius:3px;overflow:hidden">
+          <div style="width:${barW}%;height:100%;background:var(--accent);opacity:.85"></div>
+        </div>
+        <div style="width:95px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--text)">${rightLbl}</div>
+        <div style="width:60px;text-align:right;font-variant-numeric:tabular-nums;font-size:10px" class="${deltaCls}">${deltaLbl}</div>
+      </div>`;
+    }
+    out += '</div>';
+    return out;
   }
-  html += '</tbody></table></div>';
+
+  html += `<div style="margin-bottom:14px">
+    <div style="font-weight:700;margin-bottom:10px;font-size:13px">📊 Distribusi 4 Metrics per Main Source — ranked</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:10px">
+      ${renderDistCard('imp',   'Impression', '👁️‍🗨️')}
+      ${renderDistCard('gmv',   'GMV',        '💰')}
+      ${renderDistCard('views', 'Views',      '👀')}
+      ${renderDistCard('gpm',   'Show GPM',   '⚡')}
+    </div>
+  </div>`;
+
+  // ANALYSIS SECTION — replaces raw detail table
+  const totalGmvAll = Object.values(latestG).reduce((s,x)=>s+x.gmv, 0);
+  const srcAnalytics = mainSources.map(name => {
+    const data = latestG[name];
+    const impShare = totalImp ? (data.imp/totalImp*100) : 0;
+    const gmvShare = totalGmvAll ? (data.gmv/totalGmvAll*100) : 0;
+    // Weighted CTR/CTOR from sub-source level
+    let impSum = 0, ctrW = 0, viewsSum = 0, ctorW = 0;
+    for (const s of data.subs){
+      if (s.imp){ ctrW += (s.ctr||0) * s.imp; impSum += s.imp; }
+      if (s.views){ ctorW += (s.ctor||0) * s.views; viewsSum += s.views; }
+    }
+    const avgCtr = impSum ? (ctrW/impSum) : 0;
+    const avgCtor = viewsSum ? (ctorW/viewsSum) : 0;
+    return { name, imp:data.imp, views:data.views, gmv:data.gmv, impShare, gmvShare, avgCtr, avgCtor, efficiency: impShare ? (gmvShare/impShare) : 0 };
+  });
+  const topTraffic = [...srcAnalytics].sort((a,b)=>b.imp-a.imp)[0];
+  const topGmvSrc = [...srcAnalytics].sort((a,b)=>b.gmv-a.gmv)[0];
+  const bleeders = srcAnalytics.filter(s => s.impShare >= 10 && s.gmvShare < s.impShare * 0.6).sort((a,b)=>a.efficiency-b.efficiency);
+  const efficients = srcAnalytics.filter(s => s.impShare >= 3 && s.efficiency > 1.5).sort((a,b)=>b.efficiency-a.efficiency);
+
+  html += `<div style="margin-top:20px"><div style="font-weight:700;margin-bottom:12px;font-size:14px">📊 Analisa Traffic ${brand} — ${dates[dates.length-1]}</div>`;
+
+  // Top metrics cards
+  html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:14px">
+    <div style="background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:14px">
+      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:6px">🥇 Top Traffic Source</div>
+      <div style="font-size:18px;font-weight:700;color:var(--text)">${topTraffic.name}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${fmtNum(topTraffic.imp)} impressions (${topTraffic.impShare.toFixed(1)}% share)</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">GMV share: <b style="color:var(--text)">${topTraffic.gmvShare.toFixed(1)}%</b> · Efficiency: <b style="color:${topTraffic.efficiency>=1?'var(--good)':'var(--warn)'}">${topTraffic.efficiency.toFixed(2)}x</b></div>
+    </div>
+    <div style="background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--good);border-radius:10px;padding:14px">
+      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:6px">💰 Top GMV Contributor</div>
+      <div style="font-size:18px;font-weight:700;color:var(--text)">${topGmvSrc.name}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${fmtIDR(topGmvSrc.gmv)} (${topGmvSrc.gmvShare.toFixed(1)}% total GMV)</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">Impression share: ${topGmvSrc.impShare.toFixed(1)}% · Efficiency: <b style="color:var(--good)">${topGmvSrc.efficiency.toFixed(2)}x</b></div>
+    </div>
+  </div>`;
+
+  // Bleeding sources
+  if (bleeders.length){
+    html += `<div style="background:rgba(220,38,38,.07);border:1px solid rgba(220,38,38,.25);border-left:4px solid var(--bad);border-radius:10px;padding:14px;margin-bottom:12px">
+      <div style="font-size:11px;color:var(--bad);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:10px">🩸 Bleeding Source — Dimana kebocoran traffic</div>`;
+    for (const b of bleeders.slice(0, 3)){
+      html += `<div style="margin-bottom:10px;font-size:13px;line-height:1.5">
+        <b>${b.name}:</b> ${b.impShare.toFixed(1)}% impression share tapi cuma <b style="color:var(--bad)">${b.gmvShare.toFixed(1)}% GMV</b> (gap <b>${(b.impShare - b.gmvShare).toFixed(1)}pp</b>)
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">CTR <b style="color:var(--text)">${b.avgCtr.toFixed(2)}%</b> · CTOR <b style="color:var(--text)">${b.avgCtor.toFixed(2)}%</b> · Efficiency <b style="color:var(--bad)">${b.efficiency.toFixed(2)}x</b> · Diagnosis: ${b.avgCtor < 2 ? 'konversi lemah (listing/pricing issue)' : b.avgCtr < 3 ? 'funnel entry lemah (hook/thumbnail issue)' : 'under-performing conversion funnel'}</div>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  // Efficient champions
+  if (efficients.length){
+    html += `<div style="background:rgba(5,150,105,.07);border:1px solid rgba(5,150,105,.25);border-left:4px solid var(--good);border-radius:10px;padding:14px;margin-bottom:14px">
+      <div style="font-size:11px;color:var(--good);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:10px">⚡ Efficient Champions — Scale sumber ini</div>`;
+    for (const e of efficients.slice(0, 3)){
+      html += `<div style="margin-bottom:10px;font-size:13px;line-height:1.5">
+        <b>${e.name}:</b> ${e.impShare.toFixed(1)}% impression → <b style="color:var(--good)">${e.gmvShare.toFixed(1)}% GMV</b> (<b>${e.efficiency.toFixed(2)}x</b> efficiency)
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">CTR <b style="color:var(--text)">${e.avgCtr.toFixed(2)}%</b> · CTOR <b style="color:var(--text)">${e.avgCtor.toFixed(2)}%</b> · GMV <b style="color:var(--text)">${fmtIDR(e.gmv)}</b></div>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  // Team recommendations
+  const topBleeder = bleeders[0];
+  const topEfficient = efficients[0];
+  const recEcom = [];
+  const recAds = [];
+  const recLive = [];
+
+  if (topBleeder){
+    if (topBleeder.avgCtor < 2){
+      recEcom.push(`<b>${topBleeder.name}</b> CTOR cuma <b>${topBleeder.avgCtor.toFixed(2)}%</b> — audit listing quality: cek harga vs kompetitor, improve main image, optimize bullet points & description`);
+    } else {
+      recEcom.push(`<b>${topBleeder.name}</b> under-converting — cek product mix yang di-showcase: mungkin ga align dengan buyer intent di source ini`);
+    }
+  }
+  if (topGmvSrc){
+    recEcom.push(`<b>${topGmvSrc.name}</b> jadi top contributor (${fmtIDR(topGmvSrc.gmv)}) — identify winning SKU di source ini, scale stock allocation + buat bundling premium`);
+  }
+  recEcom.push(`Review tabel cross-platform di segment 03: produk juara di <b>${brand}</b> bisa jadi referensi listing → adopt title/image strategy ke SKU lain`);
+
+  if (topEfficient){
+    recAds.push(`Scale ads budget ke <b>${topEfficient.name}</b> — setiap 1% impression menghasilkan ${topEfficient.efficiency.toFixed(2)}% GMV share (ROI tinggi)`);
+  }
+  if (topBleeder && topBleeder.impShare > 20){
+    recAds.push(`<b>${topBleeder.name}</b> dapet ${topBleeder.impShare.toFixed(0)}% impression share tapi underperform — kalau ini paid (GMV Max/promo): <b>PAUSE atau kurangi bid</b>; kalau organic: ga bisa diapa-apain, fokus ke konten`);
+  }
+  recAds.push(`A/B test: shift <b>10-20% budget</b> dari bleeding ke efficient source selama 7 hari, measure incremental GMV — kalau positif, scale lebih agresif`);
+
+  if (topTraffic.avgCtr < 3){
+    recLive.push(`<b>${topTraffic.name}</b> dapet traffic terbesar tapi CTR cuma <b>${topTraffic.avgCtr.toFixed(2)}%</b> — opening 3-detik lemah, improve hook: question hook, discount teaser, atau product reveal cepat`);
+  }
+  if (topEfficient){
+    recLive.push(`<b>${topEfficient.name}</b> performer tertinggi (${topEfficient.efficiency.toFixed(2)}x) — bedah konten pembuka & product demo flow dari sumber ini, replicate pattern ke slot & host lain`);
+  }
+  if (topBleeder){
+    recLive.push(`<b>${topBleeder.name}</b> bleeding — kalau traffic dari sini organic (bukan ads), host harus adjust: strong CTA setiap 2 menit, urgency element (stok terbatas / voucher expiring)`);
+  }
+  recLive.push(`Host coaching weekly: review rekaman slot dengan high-impression low-conversion, identify drop-off point & role-play recovery script`);
+
+  html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+    <div style="background:var(--panel2);border:1px solid var(--line);border-top:3px solid #8b5cf6;border-radius:10px;padding:14px">
+      <div style="font-weight:700;margin-bottom:10px;font-size:13px;color:var(--text)">🛍️ Tim Ecom</div>
+      <ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--text)">
+        ${recEcom.map(r => `<li style="margin-bottom:8px">${r}</li>`).join('')}
+      </ul>
+    </div>
+    <div style="background:var(--panel2);border:1px solid var(--line);border-top:3px solid #f59e0b;border-radius:10px;padding:14px">
+      <div style="font-weight:700;margin-bottom:10px;font-size:13px;color:var(--text)">📣 Tim Ads</div>
+      <ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--text)">
+        ${recAds.map(r => `<li style="margin-bottom:8px">${r}</li>`).join('')}
+      </ul>
+    </div>
+    <div style="background:var(--panel2);border:1px solid var(--line);border-top:3px solid #ec4899;border-radius:10px;padding:14px">
+      <div style="font-weight:700;margin-bottom:10px;font-size:13px;color:var(--text)">🎙️ Tim Live</div>
+      <ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--text)">
+        ${recLive.map(r => `<li style="margin-bottom:8px">${r}</li>`).join('')}
+      </ul>
+    </div>
+  </div></div>`;
 
   container.innerHTML = html;
 
