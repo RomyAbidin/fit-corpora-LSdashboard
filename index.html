@@ -281,7 +281,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.10</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.11</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -677,7 +677,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.10 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📏 Top Selling stacked layout</div>
+  <div class="footer">Prototype v1.11 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🔄 Top Selling delete-then-insert sync</div>
 </div>
 
 <script>
@@ -2737,10 +2737,29 @@ const topProductsStore = [];
 
 async function dbSaveTopProducts(products){
   if (!products.length) return 0;
+  // DELETE-then-INSERT pattern (ga butuh UNIQUE constraint)
+  // Dedup per combo: (brand, platform, session_id, period_month)
+  const batchKeys = new Set();
+  for (const p of products){
+    batchKeys.add([p.brand, p.platform, p.session_id, p.period_month].join('\u0001'));
+  }
+  for (const key of batchKeys){
+    const [brand, platform, session_id, period_month] = key.split('\u0001');
+    let q = sb.from('top_products').delete()
+      .eq('brand', brand)
+      .eq('platform', platform)
+      .eq('session_id', session_id);
+    if (period_month && period_month !== 'undefined'){
+      q = q.eq('period_month', period_month);
+    }
+    const { error: delErr } = await q;
+    if (delErr){ console.error('deleteExisting:', delErr); return 0; }
+  }
+  // INSERT all products
   let saved = 0;
   for (let i = 0; i < products.length; i += 500){
     const chunk = products.slice(i, i+500);
-    const { error } = await sb.from('top_products').upsert(chunk, { onConflict: 'brand,platform,product_id,session_id' });
+    const { error } = await sb.from('top_products').insert(chunk);
     if (error){ console.error('saveTopProducts:', error); return saved; }
     saved += chunk.length;
   }
