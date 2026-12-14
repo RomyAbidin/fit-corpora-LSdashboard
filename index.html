@@ -303,7 +303,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.15</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.16</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -658,8 +658,17 @@
 
   <!-- ============== SEGMENT 5: Kalender (position 07) ============== -->
   <div class="seg" id="s5">
-    <div class="seg-title"><span class="badge">07</span><h2 style="margin:0">Kalender Live Collaboration</h2></div>
-    <div class="sub" style="margin-bottom:14px">Jadwal kolaborasi dengan Team Brand — bintang tamu, jam, operator & host per slot</div>
+    <div class="seg-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="badge">07</span><h2 style="margin:0">Kalender Live Collaboration</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <input type="url" id="gsheetUrl" placeholder="🔗 Paste Google Sheets URL (edit atau publish CSV)..." style="width:360px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);font-size:11px;font-family:inherit">
+        <button id="gsheetRefresh" onclick="refreshFromGsheet()" style="padding:7px 12px;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700" title="Refresh dari Google Sheets">🔄</button>
+      </div>
+    </div>
+    <div class="sub" style="margin-bottom:6px">Jadwal kolaborasi dengan Team Brand — bintang tamu, jam, operator & host per slot</div>
+    <div id="gsheetStatus" style="font-size:11px;color:var(--muted);margin-bottom:14px;min-height:16px"></div>
 
     <div class="cal-head">
       <div class="cal-nav">
@@ -699,7 +708,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.15 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🎨 Top Selling full-width product row</div>
+  <div class="footer">Prototype v1.16 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📋 Google Sheets auto-sync for Kalender Collab</div>
 </div>
 
 <script>
@@ -848,6 +857,131 @@ async function dbBulkInsertEvents(evList){
   }
 }
 
+// ========= Google Sheets integration for Kalender Collab =========
+async function saveGsheetUrl(url){
+  const { error } = await sb.from('app_config').upsert({
+    key: 'gsheet_calendar_url', value: url, updated_at: new Date().toISOString()
+  });
+  if (error) console.error('saveGsheetUrl:', error);
+}
+async function loadGsheetUrl(){
+  const { data, error } = await sb.from('app_config').select('value').eq('key', 'gsheet_calendar_url').maybeSingle();
+  if (error){ console.error('loadGsheetUrl:', error); return; }
+  const input = document.getElementById('gsheetUrl');
+  if (input && data?.value) input.value = data.value;
+}
+// Convert any Google Sheets URL to CSV export URL
+function normalizeGsheetUrl(url){
+  if (!url) return null;
+  // Already published CSV URL
+  if (url.includes('/pub') && url.includes('output=csv')) return url;
+  // Extract spreadsheet ID + gid from edit URL
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (!m) return null;
+  let gid = '0';
+  const gidMatch = url.match(/[#&?]gid=(\d+)/);
+  if (gidMatch) gid = gidMatch[1];
+  return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+}
+// Parse CSV from Google Sheets into events array
+function parseGsheetCSV(csvText){
+  const lines = csvText.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) throw new Error('Sheet kosong atau header missing');
+  const headers = parseCSVLine(lines[0]).map(h => h.trim());
+  const idx = {};
+  headers.forEach((h, i) => { idx[h.toLowerCase()] = i; });
+  const getCol = cands => {
+    for (const c of cands){ if (c.toLowerCase() in idx) return idx[c.toLowerCase()]; }
+    return -1;
+  };
+  const COL = {
+    brand: ['Nama Brand', 'Brand'],
+    guest: ['Nama KOL', 'Guest', 'KOL', 'Bintang Tamu', 'Nama Tamu'],
+    date:  ['Tanggal Live', 'Date', 'Tanggal'],
+    time:  ['Jam Live', 'Time', 'Jam'],
+    op:    ['POC Onsite', 'Operator', 'Op'],
+    host:  ['Host', 'Nama Host']
+  };
+  const cBrand = getCol(COL.brand), cGuest = getCol(COL.guest),
+        cDate  = getCol(COL.date),  cTime  = getCol(COL.time),
+        cOp    = getCol(COL.op),    cHost  = getCol(COL.host);
+  if (cBrand < 0 || cDate < 0){
+    throw new Error('Kolom wajib ga ketemu. Minimal butuh: "Nama Brand" + "Tanggal Live"');
+  }
+  const events = [];
+  let skipped = 0;
+  for (let i = 1; i < lines.length; i++){
+    const row = parseCSVLine(lines[i]);
+    const brandRaw = String(row[cBrand] || '').trim();
+    if (!brandRaw) continue;
+    const brand = MY_BRANDS.find(b => brandRaw.toLowerCase() === b.toLowerCase());
+    if (!brand){ skipped++; continue; }
+    const date = normalizeDate(row[cDate]);
+    if (!date){ skipped++; continue; }
+    events.push({
+      brand: brand.toLowerCase(),
+      date,
+      guest: (cGuest >= 0 ? String(row[cGuest] || '').trim() : '') || 'TBC',
+      time:  (cTime  >= 0 ? String(row[cTime]  || '').trim() : '') || 'TBC',
+      operator: (cOp  >= 0 ? String(row[cOp]   || '').trim() : '') || '-',
+      host:  (cHost  >= 0 ? String(row[cHost]  || '').trim() : '') || 'TBD'
+    });
+  }
+  return { events, skipped };
+}
+// Main refresh function
+async function refreshFromGsheet(){
+  const input = document.getElementById('gsheetUrl');
+  const status = document.getElementById('gsheetStatus');
+  const btn = document.getElementById('gsheetRefresh');
+  const url = input.value.trim();
+  if (!url){ status.innerHTML = '<span style="color:var(--bad)">⛔ URL belum dimasukin</span>'; return; }
+  if (!canUploadBrand('Scora') && !canUploadBrand('Glamera') && !canUploadBrand('Senne')){
+    status.innerHTML = '<span style="color:var(--bad)">⛔ Kamu read-only, ga bisa refresh</span>'; return;
+  }
+  const csvUrl = normalizeGsheetUrl(url);
+  if (!csvUrl){ status.innerHTML = '<span style="color:var(--bad)">⛔ URL ga valid. Pake link Google Sheets</span>'; return; }
+  btn.textContent = '⏳';
+  btn.disabled = true;
+  status.innerHTML = '⏳ Fetching from Google Sheets...';
+  try {
+    const resp = await fetch(csvUrl);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} — pastikan sheet di-share "Anyone with link" atau di-publish to web`);
+    const csvText = await resp.text();
+    if (csvText.includes('<HTML') || csvText.includes('<!DOCTYPE')) throw new Error('Response bukan CSV. Sheet mungkin private atau URL salah');
+    const { events: parsed, skipped } = parseGsheetCSV(csvText);
+    if (!parsed.length){ status.innerHTML = '<span style="color:var(--warn)">⚠️ 0 events ter-parse. Cek format sheet & kolom.</span>'; btn.textContent = '🔄'; btn.disabled = false; return; }
+    // Save URL to Supabase (shared with other users)
+    await saveGsheetUrl(url);
+    // Clear old file-origin events (keep manual)
+    await dbClearFileEvents();
+    const insertPayload = parsed.map(e => ({
+      brand: e.brand, date: e.date, guest: e.guest,
+      event_time: e.time, operator: e.operator, host: e.host, from_file: true
+    }));
+    await dbBulkInsertEvents(insertPayload);
+    // Rebuild local store
+    for (const d of Object.keys(events)) events[d] = events[d].filter(e => !e._fromFile);
+    for (const e of parsed){
+      if (!events[e.date]) events[e.date] = [];
+      events[e.date].push({ brand: e.brand, guest: e.guest, time: e.time, operator: e.operator, host: e.host, _fromFile: true });
+    }
+    // Auto-navigate to month with most events
+    const monthly = {};
+    for (const e of parsed){ const ym = e.date.slice(0,7); monthly[ym] = (monthly[ym]||0)+1; }
+    const topMonth = Object.entries(monthly).sort((a,b) => b[1]-a[1])[0];
+    if (topMonth){ const [y,m] = topMonth[0].split('-'); calY = parseInt(y); calM = parseInt(m)-1; }
+    renderCal();
+    const monthStr = Object.entries(monthly).sort().map(([k,v]) => `${k}: ${v}`).join(' · ');
+    status.innerHTML = `<span style="color:var(--good)">✅ Loaded <b>${parsed.length} events</b> dari Google Sheets (${monthStr}) · ☁️ synced to all users${skipped?' · '+skipped+' row di-skip (brand di luar scope / tanggal invalid)':''}</span>`;
+  } catch(err){
+    status.innerHTML = `<span style="color:var(--bad)">❌ ${err.message}</span>`;
+  } finally {
+    btn.textContent = '🔄';
+    btn.disabled = false;
+  }
+}
+
 async function loadAllFromSupabase(){
   console.log('⏳ Loading data from Supabase...');
   try {
@@ -856,7 +990,8 @@ async function loadAllFromSupabase(){
       dbLoadPerformance(),
       dbLoadTrafficSources(),
       dbLoadEvents(),
-      typeof dbLoadTopProducts === 'function' ? dbLoadTopProducts() : Promise.resolve()
+      typeof dbLoadTopProducts === 'function' ? dbLoadTopProducts() : Promise.resolve(),
+      typeof loadGsheetUrl === 'function' ? loadGsheetUrl() : Promise.resolve()
     ]);
     console.log('✅ Supabase data loaded');
     // Re-render everything
