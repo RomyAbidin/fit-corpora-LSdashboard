@@ -218,15 +218,17 @@
   .rank-row .rank.top{color:var(--accent)}
   .rank-row .sold{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
   .rank-row .gmv{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-  .top-prod-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
+  .top-prod-row{display:grid;grid-template-columns:30px 1fr;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);align-items:start}
   .top-prod-row:last-child{border-bottom:none}
-  .top-prod-row .rank{font-weight:800;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;min-width:24px;font-size:14px;flex:0 0 auto;padding-top:2px}
+  .top-prod-row .rank{font-weight:800;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;font-size:15px;padding-top:3px}
   .top-prod-row .rank.top{color:var(--accent)}
-  .top-prod-row .prod-info{flex:1;min-width:0}
-  .top-prod-row .prod-name{font-weight:600;color:var(--text);margin-bottom:5px;line-height:1.3;word-wrap:break-word}
-  .top-prod-row .prod-metrics{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-  .top-prod-row .prod-metrics b{color:var(--text)}
-  .top-prod-row .brand-badge{background:var(--panel);color:var(--muted);padding:1px 6px;border-radius:3px;font-size:9px;margin-left:6px;font-weight:600;letter-spacing:.03em}
+  .top-prod-row .prod-info{min-width:0}
+  .top-prod-row .prod-name{font-weight:600;color:var(--text);margin-bottom:8px;line-height:1.35;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .top-prod-row .prod-metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+  .top-prod-row .metric-cell{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-width:0}
+  .top-prod-row .metric-cell .mlbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700;white-space:nowrap}
+  .top-prod-row .metric-cell .mval{color:var(--text);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .top-prod-row .brand-badge{background:var(--panel2);color:var(--muted);padding:2px 8px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--line)}
   .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px}
   .cal-nav{display:flex;gap:8px;align-items:center}
   .cal-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px}
@@ -301,7 +303,7 @@
   <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
     <div>
       <h1>Live Streaming Performance Dashboard</h1>
-      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.14</span></div>
+      <div class="sub">PT Fit Corpora — Scora · Glamera · Senne <span class="tag">v1.15</span></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <span class="user-chip" id="userChip" style="display:none">
@@ -697,7 +699,7 @@
     </div>
   </div>
 
-  <div class="footer">Prototype v1.14 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 📊 Traffic 4-metric distribution (Imp/GMV/Views/GPM)</div>
+  <div class="footer">Prototype v1.15 · Live Streaming Division · PT Fit Corpora · ☁️ Cloud Sync · 🎨 Top Selling full-width product row</div>
 </div>
 
 <script>
@@ -3204,17 +3206,16 @@ function renderTopList(products, containerId, platformLabel){
   el.innerHTML = products.map((p,i) => {
     const ctrPct = (p.ctr * 100).toFixed(2);
     const ctorPct = (p.ctor * 100).toFixed(2);
-    const nameClean = p.product_name.length > 70 ? p.product_name.slice(0, 67) + '…' : p.product_name;
     const brandBadge = `<span class="brand-badge">${p.brand}</span>`;
     return `<div class="top-prod-row"><div class="rank ${i<3?'top':''}">${i+1}</div>
       <div class="prod-info">
-        <div class="prod-name" title="${(p.product_name || '').replace(/"/g,'&quot;')}">${nameClean}${brandBadge}</div>
+        <div class="prod-name" title="${(p.product_name || '').replace(/"/g,'&quot;')}">${p.product_name}${brandBadge}</div>
         <div class="prod-metrics">
-          <span>📦 <b>${p.items_sold.toLocaleString('id-ID')}</b> pcs</span>
-          <span>💰 <b>${fmtIDR(p.gmv)}</b></span>
-          <span>🛒 ATC: <b>${p.atc.toLocaleString('id-ID')}</b></span>
-          <span>👆 CTR: <b>${ctrPct}%</b></span>
-          <span>🎯 CTOR: <b>${ctorPct}%</b></span>
+          <div class="metric-cell"><div class="mval">${p.items_sold.toLocaleString('id-ID')}</div><div class="mlbl">📦 Items Sold</div></div>
+          <div class="metric-cell"><div class="mval">${fmtIDR(p.gmv)}</div><div class="mlbl">💰 GMV</div></div>
+          <div class="metric-cell"><div class="mval">${p.atc.toLocaleString('id-ID')}</div><div class="mlbl">🛒 ATC</div></div>
+          <div class="metric-cell"><div class="mval">${ctrPct}%</div><div class="mlbl">👆 CTR</div></div>
+          <div class="metric-cell"><div class="mval">${ctorPct}%</div><div class="mlbl">🎯 CTOR</div></div>
         </div>
       </div>
     </div>`;
